@@ -7,7 +7,6 @@ Original file is located at
     https://colab.research.google.com/drive/1xnIshKxuY8JkvKDSsX0cnov-qhW7Ne7l
 """
 
-!pip install ucimlrepo scikit-learn pandas numpy
 
 from ucimlrepo import fetch_ucirepo
 
