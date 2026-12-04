@@ -1,52 +1,60 @@
-# Fixed Experiment Settings
+# Fixed Experiment Settings — Agreed Phase 1 Protocol
 
 ## Dataset
-- Dataset: UCI Steel Industry Energy Consumption.
-- Total records: 35,040.
-- Sampling interval: 15 minutes.
-- Target variable: Usage_kWh.
+- UCI Steel Industry Energy Consumption, 35,040 rows and 11 raw CSV columns.
+- Date range: 2018-01-01 00:00 to 2018-12-31 23:45.
+- Sampling interval verified: every 15 minutes, with no timestamp gaps or duplicates.
+- Target: `Usage_kWh`.
 
-## Forecasting Task
-- Input window: 96 previous readings.
-- Forecast horizon: 96 future readings.
-- Input shape: (samples, 96, 11).
-- Output shape: (samples, 96).
+## Forecast task
+- Input: previous 96 observations (24 hours).
+- Output: next 96 `Usage_kWh` values (24 hours).
+- Final feature count: F = 11.
+- Input shape: `(samples, 96, 11)`.
+- Output shape: `(samples, 96)`.
 
-## Features
-- Total features: 11.
-- Six numeric features, including Usage_kWh and electrical measurements.
-- Five time features: hour sin/cos, day-of-week sin/cos, and weekend flag.
+## Final model input features
+Six historical measured numeric channels:
+1. `Usage_kWh` (past values only)
+2. `Lagging_Current_Reactive.Power_kVarh` (past values only)
+3. `Leading_Current_Reactive_Power_kVarh` (past values only)
+4. `CO2(tCO2)` (past values only; unit/meaning requires caution)
+5. `Lagging_Current_Power_Factor` (past values only)
+6. `Leading_Current_Power_Factor` (past values only)
 
-## Data Preparation
-- Chronological split: 70% training, 15% validation, 15% testing.
-- No random shuffling.
-- StandardScaler is fitted on the training data only.
-- Random seed: 42.
+Five deterministic time features:
+7. `hour_sin`
+8. `hour_cos`
+9. `dow_sin`
+10. `dow_cos`
+11. `is_weekend`
 
-## Window Stride
-- Training stride: 1.
-- Validation stride: 96.
-- Test stride: 96.
+`date`, `NSM`, `WeekStatus`, `Day_of_week`, and `Load_Type` are not passed as raw model features. `Load_Type` is excluded because it is a load category related to the target and is not known for future forecast steps.
+
+## Splits, scaling and windows
+- Chronological split: 70% train / 15% validation / 15% test.
+- No shuffle.
+- Split rows first; create windows separately inside each split.
+- Fit numeric scalers using training rows only.
+- Historical `Usage_kWh` input channel and target use the same target scaler.
+- Training window stride: 1.
+- Validation/test stride: 96 (non-overlapping daily evaluation windows).
+- Seed: 42.
+
+Expected shapes for the supplied CSV:
+- Train: X `(24337, 96, 11)`, y `(24337, 96)`.
+- Validation: X `(53, 96, 11)`, y `(53, 96)`.
+- Test: X `(53, 96, 11)`, y `(53, 96)`.
 
 ## Evaluation
-- Primary metric: MAE (kWh).
-- Secondary metrics: RMSE (kWh) and R2.
-- Metrics are calculated in the original kWh scale.
-- Validation is used for model selection.
-- Test data is reserved for final evaluation.
+- Primary metric: MAE in original kWh.
+- Secondary metrics: RMSE in original kWh and R².
+- Model selection on validation only.
+- Test set reserved for final evaluation.
 
-## Baseline Models
-1. Seasonal Naive: tomorrow's forecast repeats today's readings.
-2. Last Value: repeats the last observed value.
-3. Ridge Regression: linear regression with L2 regularization.
+## Baselines
+1. Seasonal Naive: repeat the previous 96 target readings as the next 96.
+2. Last Value: repeat the last observed target value for all 96 future steps.
+3. Ridge Regression: flattened `(96, 11)` input to 96 outputs.
 
-## Important Alignment Note
-An earlier model-design discussion mentioned 12 features and validation
-with stride 1. The current project README and recovered baseline results
-use 11 features and validation stride 96 (53 validation windows).
-
-The team should confirm one shared protocol before comparing all models.
-If the feature count or evaluation stride changes, all models and baselines
-must be evaluated again using the same settings.
-
-Model-specific hyperparameters should be recorded separately for each run.
+All models must use the same features, splits, evaluation stride and metrics. If any setting changes, rerun every baseline and neural model.

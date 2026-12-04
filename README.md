@@ -3,8 +3,11 @@
 **AIE231 Neural Networks** course project, Alamein International University.
 Framework: TensorFlow/Keras. Track: sequence forecasting (SimpleRNN, LSTM, GRU).
 
-> **Status:** Week 9-10 (problem framing, EDA, baselines). See
-> [Project status](#11-project-status) for what is done and what is next.
+
+**Status:** Project setup and problem framing are in progress.
+EDA, baseline experiments, and preprocessing are being integrated.
+Neural network training and final evaluation are planned next.
+
 
 
 **Contents:**
@@ -152,10 +155,10 @@ python data/download_data.py
 
 ## 7. Method: how the project works
 
-1. **Load and clean** (`src/data.py`): parse dates, sort by time, remove duplicate timestamps.
-2. **Features:** the 6 numeric columns above plus 5 time features (hour and day-of-week as sine/cosine, and a weekend flag), so `F = 11`.
+1. **Load and validate** (`src/data.py`): parse dates, sort by time, and reject duplicate timestamps or non-15-minute gaps.
+2. **Features:** 6 historical numeric channels (`Usage_kWh` plus five electrical/CO2 measurements) and 5 deterministic time features (`hour_sin`, `hour_cos`, `dow_sin`, `dow_cos`, `is_weekend`), so the final model input has `F = 11`. `Load_Type` is excluded because it is derived from load and is not known for future timestamps.
 3. **Chronological split:** first 70% of the year for training, next 15% for validation, last 15% for test. Nothing is shuffled, so the model is never tested on data from before its training period.
-4. **Scaling:** a standard scaler is fitted on the **training split only** and then applied to validation and test (no data leakage).
+4. **Scaling:** numeric scalers are fitted on the **training split only** and then applied to validation and test. The historical `Usage_kWh` input channel and target share the same target scaler.
 5. **Windowing:** each sample is 96 past steps (input) and the next 96 values of `Usage_kWh` (target). Training windows slide by 1 step; validation and test windows do not overlap.
 6. **Baselines** (`src/models.py`): simple models every neural network must beat:
    - *Seasonal naive*: tomorrow = today (repeat the last 24 h).
@@ -212,15 +215,15 @@ are merged.
 ## 10. Results
 
 Validation results of the baselines (the test set is used once, at the end).
-Values come from `experiments/experiment_log.csv`:
+Reproduced values are saved in `experiments/baseline_results_reproduced.csv`. The older `baseline_results.csv` contains recovered historical results and should not be mixed with the reproduced run:
 
-| Model | Val MAE (kWh) | Val RMSE | Val R2 |
-|---|---|---|---|
-| Seasonal naive (tomorrow = today) | 15.455 | 29.039 | 0.107 |
-| Last value | 35.072 | 46.231 | -1.263 |
-| Ridge regression | 13.258 | 19.191 | 0.610 |
+| Model | Reproduced Val MAE (kWh) | Reproduced Val RMSE (kWh) | Reproduced Val R2 |
+|---|---:|---:|---:|
+| Seasonal naive (tomorrow = today) | 15.4552 | 29.0388 | 0.1072 |
+| Last value | 35.0723 | 46.2315 | -1.2631 |
+| Ridge regression | 13.2675 | 19.1933 | 0.6100 |
 
-Ridge regression is the strongest baseline so far; the neural models (next stage) must beat its MAE of 13.258 kWh.
+These values were re-run from the uploaded CSV using the corrected pipeline in this package, with 11 features and 53 non-overlapping validation windows. Ridge regression is the strongest baseline in this run; subsequent neural models must be compared using the same feature set, split, stride and metrics.
 
 Final test results (mean ± std over 3 seeds, to be filled when the neural models are trained):
 
@@ -262,7 +265,7 @@ Final test results (mean ± std over 3 seeds, to be filled when the neural model
 
 ## 14. AI tools statement
 
-An AI assistant (Claude) was used to help draft the project code (data pipeline, baselines, metrics), the README and the EDA notebook. The Tech Lead ran all code on the real dataset, checked the numbers (for example the 11 input features and the baseline results), wrote the EDA conclusions from the notebook outputs and is responsible for the content.
+AI-tool assistance must be disclosed according to the course policy. The team should state which tools were used, what they assisted with, and which team members reviewed, ran, and take responsibility for the final code and results. Edit this statement to accurately reflect your team's actual use.
 
 ## 15. References
 

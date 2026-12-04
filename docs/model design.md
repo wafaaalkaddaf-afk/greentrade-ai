@@ -58,17 +58,17 @@ Raw CSV ─► Clean ─► Chronological split ─► Fit scalers on TRAIN only
 | Loss | MSE (on the scaled target) | Per the spec: linear + MSE | 
 | After prediction | Inverse-transform `y` | Metrics are computed in real kWh | 
 
-### Proposed Features ($F = 12$, tentative)
+### Final Features ($F = 11$)
 
-| Group | Columns | Count | 
-| ----- | ----- | ----- | 
-| Numeric (continuous) | `Usage_kWh`, `Lagging_Current_Reactive.Power_kVarh`, `Leading_Current_Reactive_Power_kVarh`, `CO2(tCO2)`, `Lagging_Current_Power_Factor`, `Leading_Current_Power_Factor` | 6 | 
-| Time of day (from `NSM`) | $\sin(2\pi \cdot \text{NSM}/86400)$, $\cos(2\pi \cdot \text{NSM}/86400)$ | 2 | 
-| Calendar | `is_weekend` (binary, from `WeekStatus`) | 1 | 
-| Categorical | `Load_Type` (one-hot: Light / Medium / Maximum) | 3 | 
-| **Total (Proposed)** |  | **12** | 
+The agreed input has six measured numeric channels and five deterministic time features.
 
-> **Note:** These 12 features are **Proposed Features** based on the UCI dataset schema. The final feature count ($F$) and exact column names will be locked only after EDA and the preprocessing pipeline are executed and verified by the team. Proposed ablations: without `CO2(tCO2)` and without `Load_Type` (see Section 9).
+| Group | Features | Count |
+|---|---|---:|
+| Historical numeric | `Usage_kWh`, `Lagging_Current_Reactive.Power_kVarh`, `Leading_Current_Reactive_Power_kVarh`, `CO2(tCO2)`, `Lagging_Current_Power_Factor`, `Leading_Current_Power_Factor` | 6 |
+| Time | `hour_sin`, `hour_cos`, `dow_sin`, `dow_cos`, `is_weekend` | 5 |
+| **Total** | | **11** |
+
+Only historical measured values inside the input window are used. `Load_Type` is excluded because it is derived from load/consumption and is not known for the future horizon. `NSM`, `WeekStatus`, and `Day_of_week` are transformed into the five time features rather than passed as raw columns. The `CO2(tCO2)` channel is used only as historical context; its metadata unit should not be interpreted as a verified grid-emissions factor.
 
 ## 4. Why Window = 96 and Horizon = 96?
 
@@ -98,13 +98,13 @@ Raw CSV ─► Clean ─► Chronological split ─► Fit scalers on TRAIN only
 
 The data covers about one full year ($35,040 = 365 \times 96$). The split is **chronological, never shuffled**.
 
-| Split | Share | Readings (approx.) | Windows (stride = 1) | 
+| Split | Share | Readings | Windows (train stride = 1; eval stride = 96) | 
 | ----- | ----- | ----- | ----- | 
 | Train | 70% | 24,528 | 24,337 | 
-| Validation | 15% | 5,256 | 5,065 | 
-| Test | 15% | 5,256 | 5,065 | 
+| Validation | 15% | 5,256 | 53 | 
+| Test | 15% | 5,256 | 53 | 
 
-(Windows = $\text{readings} - 192 + 1$, because each sample needs 96 input readings plus 96 target readings.)
+(Training windows use stride 1. Validation and test use non-overlapping stride 96; each split is windowed independently.)
 
 Rules:
 
@@ -114,7 +114,7 @@ Rules:
 
 3. The test set is used once, at the end. Model selection uses the validation set only.
 
-4. For evaluation plots, use windows with stride = 96 (non-overlapping days); compute metrics over all windows.
+4. For validation and test evaluation, use stride = 96 (non-overlapping days); compute metrics over all 53 windows in each split.
 
 5. In the EDA, verify that the timestamps are continuous at 15-minute spacing with no gaps, because windowing assumes this.
 
@@ -142,31 +142,31 @@ Input (96, F)
 
 * **Core comparison:** SimpleRNN $\rightarrow$ LSTM $\rightarrow$ GRU (Models A, B, C per the spec).
 
-### Hand-computed parameter counts (based on $F = 12$ Proposed Features, $\text{units} = 64$)
+### Hand-computed parameter counts (based on the final $F = 11$ features, $\text{units} = 64$)
 
 | Layer | Formula | Calculation | Params | 
 | ----- | ----- | ----- | ----- | 
-| `SimpleRNN(64)` | $\text{units} \times (F + \text{units} + 1)$ | $64 \times (12 + 64 + 1) = 64 \times 77$ | 4,928 | 
-| `LSTM(64)` | $4 \times \text{units} \times (F + \text{units} + 1)$ | $4 \times 4,928$ | 19,712 | 
-| `GRU(64)` | $3 \times \text{units} \times (F + \text{units} + 2)$ | $3 \times 64 \times 78$ | 14,976 | 
+| `SimpleRNN(64)` | $\text{units} \times (F + \text{units} + 1)$ | $64 \times (11 + 64 + 1) = 64 \times 76$ | 4,864 | 
+| `LSTM(64)` | $4 \times \text{units} \times (F + \text{units} + 1)$ | $4 \times 4,864$ | 19,456 | 
+| `GRU(64)` | $3 \times \text{units} \times (F + \text{units} + 2)$ | $3 \times 64 \times 77$ | 14,784 | 
 | `Dense(96)` | $64 \times 96 + 96$ | $6,144 + 96$ | 6,240 | 
 
-| Model | Total (for $F = 12$) | 
+| Model | Total (for $F = 11$) | 
 | ----- | ----- | 
-| SimpleRNN + Dense | $4,928 + 6,240 =$ **11,168** | 
-| LSTM + Dense | $19,712 + 6,240 =$ **25,952** | 
-| GRU + Dense | $14,976 + 6,240 =$ **21,216** | 
+| SimpleRNN + Dense | $4,864 + 6,240 =$ **11,104** | 
+| LSTM + Dense | $19,456 + 6,240 =$ **25,696** | 
+| GRU + Dense | $14,784 + 6,240 =$ **21,024** | 
 
-> These numbers are calculated using the 12 Proposed Features and will be updated if $F$ changes after preprocessing. They must match `model.summary()` once the models are built. (Dropout has no parameters.)
+> These numbers are calculated using the 11 final features and will be updated if $F$ changes after preprocessing. They must match `model.summary()` once the models are built. (Dropout has no parameters.)
 
 The "LSTM vs GRU at equal parameter count" ablation will need different unit counts (GRU slightly larger).
 
 ## 7. Baselines (coordinated with Member 1)
 
-| \# | Baseline | Definition | Parameters (for $F = 12$) | 
+| \# | Baseline | Definition | Parameters (for $F = 11$) | 
 | ----- | ----- | ----- | ----- | 
 | 1 | **Trivial Naive ("tomorrow = today")** | Repeat the last 96 readings of `Usage_kWh` as the forecast for the next 96: $\hat{y}[t+k] = y[t+k-96]$ | 0 | 
-| 2 | **Simple Learned (Ridge Regression)** | L2-regularized linear regression on the flattened input window $(96 \times F = 1,152) \rightarrow 96$ | $1,152 \times 96 + 96 = 110,688$ | 
+| 2 | **Simple Learned (Ridge Regression)** | L2-regularized linear regression on the flattened input window $(96 \times F = 1,056) \rightarrow 96$ | $1,056 \times 96 + 96 = 101,472$ | 
 | Optional | Weekly naive | Repeat the same weekday from last week (needs a 672-reading history) | 0 | 
 
 All models use the same splits and the same metrics, and every model is compared against both official baselines.

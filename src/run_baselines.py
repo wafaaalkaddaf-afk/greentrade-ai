@@ -1,59 +1,76 @@
-"""Evaluate baselines on validation and log to experiments/experiment_log.csv.
+"""Run reproducible baselines on validation data.
 
-Usage: python -m src.run_baselines --author "Your Name"
+Run from repository root:
+    python -m src.run_baselines --author "Your Name"
 """
 import argparse
 import csv
 import datetime as dt
 from pathlib import Path
-
 import numpy as np
-
 from src.data import build_datasets, load_config
 from src.evaluate import all_metrics
 from src.models import LastValue, RidgeBaseline, SeasonalNaive
 
-LOG = Path("experiments/experiment_log.csv")
-FIELDS = ["run_id", "timestamp", "author", "model", "split", "seed",
-          "MAE_kWh", "RMSE", "R2"]
-
-
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--author", required=True)
-    ap.add_argument("--config", default="configs/config.yaml")
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--author", required=True)
+    parser.add_argument("--config", default="configs/config.yaml")
+    args = parser.parse_args()
 
-    cfg = load_config(a.config)
+    cfg = load_config(args.config)
     np.random.seed(cfg["seed"])
-    d = build_datasets(cfg)
-    Xtr, ytr = d["train"]
-    Xva, yva = d["val"]
-    print(f"train {Xtr.shape}  val {Xva.shape}  features: {d['feature_names']}")
+    data = build_datasets(cfg)
+    Xtr, ytr = data["train"]
+    Xva, yva = data["val"]
+    print("Dataset report:", data["report"])
 
-    b = cfg["baselines"]
-    models = [SeasonalNaive(), LastValue(cfg["window"]["output_len"]),
-              RidgeBaseline(b["ridge_alpha"], b["ridge_train_subsample"])]
+    baselines_cfg = cfg["baselines"]
+    models = [
+        SeasonalNaive(),
+        LastValue(cfg["window"]["output_len"]),
+        RidgeBaseline(baselines_cfg["ridge_alpha"], baselines_cfg["ridge_train_subsample"]),
+    ]
+    rows = []
+    for model in models:
+        model.fit(Xtr, ytr)
+        pred = model.predict(Xva)
+        metrics = all_metrics(yva, pred, data["target_mean"], data["target_std"])
+        row = {
+            "model": model.name,
+            "split": "validation",
+            "seed": cfg["seed"],
+            "input_steps": cfg["window"]["input_len"],
+            "forecast_steps": cfg["window"]["output_len"],
+            "feature_count": len(data["feature_names"]),
+            "evaluation_windows": len(yva),
+            "MAE_kWh": metrics["MAE"],
+            "RMSE_kWh": metrics["RMSE"],
+            "R2": metrics["R2"],
+        }
+        rows.append(row)
+        print(f'{model.name}: MAE={metrics["MAE"]:.4f} kWh, '
+              f'RMSE={metrics["RMSE"]:.4f} kWh, R2={metrics["R2"]:.4f}')
 
-    LOG.parent.mkdir(exist_ok=True)
-    new = not LOG.exists()
-    n_prev = 0 if new else sum(1 for _ in open(LOG)) - 1
-    with open(LOG, "a", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
-        if new:
-            w.writeheader()
-        print(f"\n{'Model':38s} {'MAE':>8s} {'RMSE':>8s} {'R2':>7s}")
-        for i, m in enumerate(models, 1):
-            m.fit(Xtr, ytr)
-            r = all_metrics(yva, m.predict(Xva), d["target_mean"], d["target_std"])
-            print(f"{m.name:38s} {r['MAE']:8.3f} {r['RMSE']:8.3f} {r['R2']:7.3f}")
-            w.writerow({"run_id": f"B{n_prev + i:03d}",
-                        "timestamp": dt.datetime.now().isoformat(timespec="seconds"),
-                        "author": a.author, "model": m.name, "split": "val",
-                        "seed": cfg["seed"], "MAE_kWh": round(r["MAE"], 4),
-                        "RMSE": round(r["RMSE"], 4), "R2": round(r["R2"], 4)})
-    print(f"\nLogged to {LOG}")
+    out = Path("experiments")
+    out.mkdir(exist_ok=True)
+    results_path = out / "baseline_results_reproduced.csv"
+    with results_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
 
+    log_path = out / "experiment_log_reproduced.csv"
+    with log_path.open("w", newline="", encoding="utf-8") as f:
+        fields = ["run_id", "timestamp", "author"] + list(rows[0].keys())
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        for i, row in enumerate(rows, 1):
+            writer.writerow({"run_id": f"R{i:03d}", "timestamp": now,
+                             "author": args.author, **row})
+    print(f"Saved {results_path} and {log_path}")
+    print("Test set was not evaluated; keep it for final model selection.")
 
 if __name__ == "__main__":
     main()
