@@ -30,7 +30,7 @@
 ## نتائج Baselines التي أُعيد تشغيلها على CSV المرفق
 - Seasonal Naive: MAE 15.4546 kWh، RMSE 29.0386، R² 0.1070.
 - Last Value: MAE 31.0561 kWh، RMSE 41.6237، R² -0.8347.
-- Ridge Regression: MAE 12.5798 kWh، RMSE 18.8116، R² 0.6253.
+- Ridge Regression: MAE 12.5798 kWh، RMSE 18.8115، R² 0.6253.
 
 هذه Validation results وليست Test results. تم التقييم على 53 نافذة يومية غير متداخلة. لا تخلطيها مع الأرقام القديمة في `baseline_results.csv`؛ الأرقام المعاد إنتاجها في `baseline_results_reproduced.csv`.
 
