@@ -21,7 +21,7 @@ You own the project definition and coordination, EDA evidence, baseline benchmar
 - 0 missing values in every column.
 - 0 duplicate rows and 0 duplicate timestamps.
 - 35,039 intervals, all exactly 15 minutes.
-- Timestamp range: 2018-01-01 00:00 through 2018-12-31 23:45.
+- Timestamp range: 2018-01-01 00:15 through 2019-01-01 00:00 (after shifting the 365 midnight rows, NSM = 0, by +1 day; the raw file stamps them with the previous date).
 - `Usage_kWh` target: mean 27.3869, median 4.57, min 0, max 157.18.
 - IQR rule flags 328 readings (0.936%) as statistical outliers; do not automatically delete them.
 - Autocorrelation: lag 96 = 0.6063; lag 672 = 0.6767.
@@ -43,9 +43,9 @@ Run:
 `python -m src.run_baselines --author "Your Name"`
 
 Expected outputs from the uploaded CSV and corrected pipeline:
-- Seasonal Naive: MAE 15.4552, RMSE 29.0388, R² 0.1072.
-- Last Value: MAE 35.0723, RMSE 46.2315, R² -1.2631.
-- Ridge Regression: MAE 13.2675, RMSE 19.1933, R² 0.6100.
+- Seasonal Naive: MAE 15.4546, RMSE 29.0386, R² 0.1070.
+- Last Value: MAE 31.0561, RMSE 41.6237, R² -0.8347.
+- Ridge Regression: MAE 12.5798, RMSE 18.8116, R² 0.6253.
 
 These results use 53 non-overlapping validation windows and are not test results. Do not mix them with the older recovered historical numbers in `baseline_results.csv`.
 
