@@ -45,7 +45,7 @@ Run:
 Expected outputs from the uploaded CSV and corrected pipeline:
 - Seasonal Naive: MAE 15.4546, RMSE 29.0386, R² 0.1070.
 - Last Value: MAE 31.0561, RMSE 41.6237, R² -0.8347.
-- Ridge Regression: MAE 12.5798, RMSE 18.8116, R² 0.6253.
+- Ridge Regression: MAE 12.5798, RMSE 18.8115, R² 0.6253.
 
 These results use 53 non-overlapping validation windows and are not test results. Do not mix them with the older recovered historical numbers in `baseline_results.csv`.
 

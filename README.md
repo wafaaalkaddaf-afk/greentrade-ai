@@ -225,7 +225,7 @@ Reproduced values are saved in `experiments/baseline_results_reproduced.csv`. Th
 |---|---:|---:|---:|
 | Seasonal naive (tomorrow = today) | 15.4546 | 29.0386 | 0.1070 |
 | Last value | 31.0561 | 41.6237 | -0.8347 |
-| Ridge regression | 12.5798 | 18.8116 | 0.6253 |
+| Ridge regression | 12.5798 | 18.8115 | 0.6253 |
 
 These values were re-run from the uploaded CSV using the corrected pipeline in this package, with 11 features and 53 non-overlapping validation windows. Ridge regression (alpha = 1.0, trained on all 24,337 training windows; timestamps corrected for the UCI midnight-row quirk, see Limitations) is the strongest baseline in this run; subsequent neural models must be compared using the same feature set, split, stride and metrics.
 
