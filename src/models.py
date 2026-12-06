@@ -32,13 +32,15 @@ class RidgeBaseline:
     """Linear model on the flattened input window."""
     name = "Ridge regression"
 
-    def __init__(self, alpha=10.0, subsample=1):
+    def __init__(self, alpha=10.0, max_samples=None):
         self.model = Ridge(alpha=alpha)
-        self.subsample = subsample
+        self.max_samples = max_samples  # cap on training windows (evenly spaced); None = use all
 
     def fit(self, X, y):
-        Xs, ys = X[::self.subsample], y[::self.subsample]
-        self.model.fit(Xs.reshape(len(Xs), -1), ys)
+        if self.max_samples and len(X) > self.max_samples:
+            idx = np.linspace(0, len(X) - 1, self.max_samples).astype(int)
+            X, y = X[idx], y[idx]
+        self.model.fit(X.reshape(len(X), -1), y)
         return self
 
     def predict(self, X):

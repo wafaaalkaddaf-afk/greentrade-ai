@@ -45,3 +45,7 @@ preprocessing:
   split_before_windowing: true
   allow_windows_to_cross_split_boundaries: false
   drop_incomplete_rows: false
+
+baselines:
+  ridge_alpha: 1.0
+  ridge_train_subsample: null   # null = use all training windows

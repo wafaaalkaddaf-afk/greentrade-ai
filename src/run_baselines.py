@@ -51,7 +51,7 @@ def load_project_config(config_path: str) -> dict:
         "output_len": int(forecast.get("horizon_length", 96)),
     }
     baselines.setdefault("ridge_alpha", 1.0)
-    baselines.setdefault("ridge_train_subsample", 10000)
+    baselines.setdefault("ridge_train_subsample", None)  # None = use all windows
 
     if cfg["window"]["input_len"] <= 0 or cfg["window"]["output_len"] <= 0:
         raise ValueError("forecast.input_length and forecast.horizon_length must be positive.")
