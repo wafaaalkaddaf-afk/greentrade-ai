@@ -1,0 +1,83 @@
+{
+  "dataset_rows": 35040,
+  "raw_columns": 11,
+  "missing_cells": 0,
+  "duplicate_rows": 0,
+  "duplicate_timestamps": 0,
+  "date_min": "2018-01-01 00:00:00",
+  "date_max": "2018-12-31 23:45:00",
+  "interval_minutes": 15,
+  "target": "Usage_kWh",
+  "features": [
+    "Usage_kWh",
+    "Lagging_Current_Reactive.Power_kVarh",
+    "Leading_Current_Reactive_Power_kVarh",
+    "CO2(tCO2)",
+    "Lagging_Current_Power_Factor",
+    "Leading_Current_Power_Factor",
+    "hour_sin",
+    "hour_cos",
+    "dow_sin",
+    "dow_cos",
+    "is_weekend"
+  ],
+  "feature_count": 11,
+  "input_length": 96,
+  "horizon_length": 96,
+  "split_rows": {
+    "train": 24528,
+    "validation": 5256,
+    "test": 5256
+  },
+  "splits": {
+    "train": {
+      "rows": 24528,
+      "sequences": 24337,
+      "stride": 1
+    },
+    "validation": {
+      "rows": 5256,
+      "sequences": 53,
+      "stride": 96
+    },
+    "test": {
+      "rows": 5256,
+      "sequences": 53,
+      "stride": 96
+    }
+  },
+  "shapes": {
+    "X_train": [
+      24337,
+      96,
+      11
+    ],
+    "y_train": [
+      24337,
+      96
+    ],
+    "X_val": [
+      53,
+      96,
+      11
+    ],
+    "y_val": [
+      53,
+      96
+    ],
+    "X_test": [
+      53,
+      96,
+      11
+    ],
+    "y_test": [
+      53,
+      96
+    ]
+  },
+  "scalers_fit_on_train_only": true,
+  "windows_cross_split_boundaries": false,
+  "load_type_in_features": false,
+  "target_scaler_mean": 28.694043542074365,
+  "target_scaler_scale": 34.391149492563144
+}

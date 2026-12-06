@@ -1,20 +1,47 @@
-# Experiment configuration (single source of truth for the team)
-seed: 42
+project:
+  name: GreenTrade AI
+  seed: 42
 
 data:
-  raw_path: data/raw/Steel_industry_data.csv
-  target: Usage_kWh
-  train_frac: 0.70
-  val_frac: 0.15      # test = remaining 0.15
+  filename: Steel_industry_data.csv
+  timestamp_column: date
+  target_column: Usage_kWh
+  expected_rows: 35040
+  expected_raw_columns: 11
+  interval_minutes: 15
 
-window:
-  input_len: 96       # 24 h at 15-minute resolution
-  output_len: 96      # next 24 h
-  stride_train: 1
-  stride_eval: 96     # non-overlapping windows for val/test
+forecast:
+  input_length: 96
+  horizon_length: 96
+  train_fraction: 0.70
+  validation_fraction: 0.15
+  test_fraction: 0.15
+  train_stride: 1
+  evaluation_stride: 96
 
-metric: MAE           # primary metric, reported in kWh
+features:
+  numeric_history:
+    - Usage_kWh
+    - Lagging_Current_Reactive.Power_kVarh
+    - Leading_Current_Reactive_Power_kVarh
+    - CO2(tCO2)
+    - Lagging_Current_Power_Factor
+    - Leading_Current_Power_Factor
+  calendar:
+    - hour_sin
+    - hour_cos
+    - dow_sin
+    - dow_cos
+    - is_weekend
+  excluded:
+    - Load_Type
+    - NSM
+    - WeekStatus
+    - Day_of_week
 
-baselines:
-  ridge_alpha: 10.0
-  ridge_train_subsample: 4   # use every 4th training window (memory/speed)
+preprocessing:
+  scaler: StandardScaler
+  fit_scalers_on_train_only: true
+  split_before_windowing: true
+  allow_windows_to_cross_split_boundaries: false
+  drop_incomplete_rows: false
