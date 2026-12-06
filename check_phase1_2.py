@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 CSV = ROOT / "data" / "raw" / "Steel_industry_data.csv"
-EXPECTED = {"Seasonal naive": 15.4552, "Last value": 35.0723, "Ridge": 12.4330}
+EXPECTED = {"Seasonal naive": 15.4546, "Last value": 31.0561, "Ridge": 12.5798}
 
 results = []  # (status, message)
 
@@ -77,8 +77,14 @@ raw = pd.read_csv(CSV)
 check(len(raw) == 35040, f"35,040 rows (found {len(raw):,})")
 check(int(raw.isna().sum().sum()) == 0, "no missing cells")
 check(int(raw.duplicated().sum()) == 0, "no duplicate rows")
-ts = pd.to_datetime(raw["date"], dayfirst=True).sort_values().reset_index(drop=True)
-check(bool((ts.diff().dropna() == pd.Timedelta(minutes=15)).all()), "every step is exactly 15 minutes after sorting")
+ts_raw = pd.to_datetime(raw["date"], dayfirst=True)
+# UCI quirk: 00:00 rows (NSM == 0) carry the date of the day that is ending -> add 1 day
+ts_fixed = ts_raw.where(raw["NSM"] != 0, ts_raw + pd.Timedelta(days=1))
+check(bool((ts_fixed.diff().dropna() == pd.Timedelta(minutes=15)).all()),
+      "after the midnight fix the file order is already chronological, every step is exactly 15 minutes")
+check(bool((ts_fixed.dt.hour * 3600 + ts_fixed.dt.minute * 60 == raw["NSM"]).all()),
+      "corrected timestamps agree with the dataset's own NSM (seconds since midnight) column")
+ts = ts_fixed.sort_values().reset_index(drop=True)
 
 # ------------------------------------------------------------------ preprocessing
 section("4. Preprocessing: shapes, no leakage, window alignment")
@@ -91,7 +97,7 @@ check("Load_Type" not in p.feature_names, "Load_Type is not a feature")
 check(all(np.isfinite(a).all() for a in (p.X_train, p.X_val, p.X_test)), "no NaN/inf in inputs")
 
 raw2 = raw.copy()
-raw2["date"] = pd.to_datetime(raw2["date"], dayfirst=True)
+raw2["date"] = ts_fixed
 raw2 = raw2.sort_values("date").reset_index(drop=True)
 usage = raw2["Usage_kWh"].to_numpy()
 n_tr, n_va = int(len(raw2) * 0.70), int(len(raw2) * 0.85)
@@ -132,7 +138,7 @@ check(abs(mae2 - first["Ridge"]) < 1e-9, "re-running gives the identical Ridge r
 # ------------------------------------------------------------------ docs / housekeeping (WARN only)
 section("6. Housekeeping (WARN = do before submission)")
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
-check("12.4330" in readme and "13.2675" not in readme, "README shows the corrected Ridge MAE (12.4330)")
+check("12.5798" in readme and "13.2675" not in readme, "README shows the corrected Ridge MAE (12.5798)")
 
 nb = json.loads((ROOT / "notebooks" / "01_eda.ipynb").read_text(encoding="utf-8"))
 code = [c for c in nb["cells"] if c["cell_type"] == "code"]
@@ -153,8 +159,8 @@ if log.exists():
           "experiment_log.csv: author column filled", warn=True)
     check(df[tcol].notna().all(), "experiment_log.csv: timestamp filled", warn=True)
     rid = df[df["model"].str.contains("Ridge", case=False)]["MAE_kWh"]
-    check(len(rid) > 0 and (abs(rid - 12.4330) < 1e-3).all(),
-          "experiment_log.csv: Ridge row has the corrected MAE (12.433)", warn=True)
+    check(len(rid) > 0 and (abs(rid - 12.5798) < 1e-3).all(),
+          "experiment_log.csv: Ridge row has the corrected MAE (12.5798)", warn=True)
 req = [l.strip() for l in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
        if l.strip() and not l.startswith("#")]
 check(all("==" in l for l in req), "requirements.txt versions are pinned (==)", warn=True)

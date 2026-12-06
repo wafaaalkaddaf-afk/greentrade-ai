@@ -207,7 +207,7 @@ python -m pytest -q
 ```
 
 `run_baselines` prints the validation MAE, RMSE and R2 of the three baselines
-(expected: 15.455 / 35.072 / 12.433 MAE) and writes
+(expected: 15.455 / 31.056 / 12.580 MAE) and writes
 `experiments/baseline_results_reproduced.csv` and `experiments/experiment_log_reproduced.csv`.
 Run all commands from the repository root.
 
@@ -223,11 +223,11 @@ Reproduced values are saved in `experiments/baseline_results_reproduced.csv`. Th
 
 | Model | Reproduced Val MAE (kWh) | Reproduced Val RMSE (kWh) | Reproduced Val R2 |
 |---|---:|---:|---:|
-| Seasonal naive (tomorrow = today) | 15.4552 | 29.0388 | 0.1072 |
-| Last value | 35.0723 | 46.2315 | -1.2631 |
-| Ridge regression | 12.4330 | 18.6448 | 0.6319 |
+| Seasonal naive (tomorrow = today) | 15.4546 | 29.0386 | 0.1070 |
+| Last value | 31.0561 | 41.6237 | -0.8347 |
+| Ridge regression | 12.5798 | 18.8116 | 0.6253 |
 
-These values were re-run from the uploaded CSV using the corrected pipeline in this package, with 11 features and 53 non-overlapping validation windows. Ridge regression (alpha = 1.0, trained on all 24,337 training windows) is the strongest baseline in this run; subsequent neural models must be compared using the same feature set, split, stride and metrics.
+These values were re-run from the uploaded CSV using the corrected pipeline in this package, with 11 features and 53 non-overlapping validation windows. Ridge regression (alpha = 1.0, trained on all 24,337 training windows; timestamps corrected for the UCI midnight-row quirk, see Limitations) is the strongest baseline in this run; subsequent neural models must be compared using the same feature set, split, stride and metrics.
 
 Final test results (mean ± std over 3 seeds, to be filled when the neural models are trained):
 
