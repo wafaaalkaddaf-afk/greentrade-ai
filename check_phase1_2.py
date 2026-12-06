@@ -20,11 +20,11 @@ sys.path.insert(0, str(ROOT))
 CSV = ROOT / "data" / "raw" / "Steel_industry_data.csv"
 EXPECTED = {"Seasonal naive": 15.4546, "Last value": 31.0561, "Ridge": 12.5798}
 
-results = []  # (status, message)
+results = []  #      (status, message)
 
 
 def check(ok, msg, warn=False):
-    """Record one check as PASS, or FAIL/WARN when it does not hold."""
+     """Record one check as PASS, or FAIL/WARN when it does not hold."""
     status = "PASS" if ok else ("WARN" if warn else "FAIL")
     results.append((status, msg))
     print(f"[{status}] {msg}")
