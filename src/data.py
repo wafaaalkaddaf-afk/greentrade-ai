@@ -212,3 +212,22 @@ def save_prepared_data(prepared: PreparedData, output_dir: str | Path) -> None:
     (output / "preprocessing_report.json").write_text(
         json.dumps(prepared.report, indent=2), encoding="utf-8"
     )
+
+
+def build_datasets(cfg: dict, data_dir: str | Path = "data/raw") -> dict:
+    """Adapter used by run_baselines / train: config dict -> arrays + scaler stats."""
+    f = cfg["forecast"]
+    p = prepare_data(
+        Path(data_dir) / cfg["data"]["filename"],
+        input_len=f["input_length"], horizon=f["horizon_length"],
+        train_fraction=f["train_fraction"], validation_fraction=f["validation_fraction"],
+        train_stride=f["train_stride"], evaluation_stride=f["evaluation_stride"],
+        expected_rows=cfg["data"].get("expected_rows"),
+    )
+    return {
+        "train": (p.X_train, p.y_train), "val": (p.X_val, p.y_val), "test": (p.X_test, p.y_test),
+        "feature_names": p.feature_names,
+        "target_mean": float(p.target_scaler.mean_[0]),
+        "target_std": float(p.target_scaler.scale_[0]),
+        "report": p.report,
+    }
