@@ -4,8 +4,8 @@
   "missing_cells": 0,
   "duplicate_rows": 0,
   "duplicate_timestamps": 0,
-  "date_min": "2018-01-01 00:00:00",
-  "date_max": "2018-12-31 23:45:00",
+  "date_min": "2018-01-01 00:15:00",
+  "date_max": "2019-01-01 00:00:00",
   "interval_minutes": 15,
   "target": "Usage_kWh",
   "features": [
@@ -78,6 +78,6 @@
   "scalers_fit_on_train_only": true,
   "windows_cross_split_boundaries": false,
   "load_type_in_features": false,
-  "target_scaler_mean": 28.694043542074365,
-  "target_scaler_scale": 34.391149492563144
+  "target_scaler_mean": 28.696155821917806,
+  "target_scaler_scale": 34.39124100105501
 }
