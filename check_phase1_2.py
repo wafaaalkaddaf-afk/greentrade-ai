@@ -166,6 +166,36 @@ req = [l.strip() for l in (ROOT / "requirements.txt").read_text(encoding="utf-8"
 check(all("==" in l for l in req), "requirements.txt versions are pinned (==)", warn=True)
 check(any(l.lower().startswith("tensorflow") for l in req), "tensorflow listed in requirements.txt", warn=True)
 
+# ------------------------------------------------------------------ committed artifacts
+section("7. Committed outputs and results match the corrected pipeline")
+rep_path = ROOT / "outputs" / "preprocessing_report.json"
+if rep_path.exists():
+    rep = json.loads(rep_path.read_text(encoding="utf-8"))
+    check(rep.get("date_min") == "2018-01-01 00:15:00" and rep.get("date_max") == "2019-01-01 00:00:00",
+          "outputs/preprocessing_report.json has the corrected date range (00:15 -> 2019-01-01 00:00)")
+    check(abs(rep.get("target_scaler_mean", 0.0) - float(p.target_scaler.mean_[0])) < 1e-6,
+          "outputs/preprocessing_report.json scaler mean matches the current pipeline")
+else:
+    check(False, "outputs/preprocessing_report.json exists (run run_preprocessing.py)", warn=True)
+
+for fname in ["baseline_results_reproduced.csv", "experiment_log_reproduced.csv"]:
+    f = exp / fname
+    if not f.exists():
+        check(False, f"experiments/{fname} exists (run src.run_baselines)", warn=True)
+        continue
+    d = pd.read_csv(f)
+    ok = True
+    for name, key in [("Seasonal naive", "Seasonal"), ("Last value", "Last"), ("Ridge", "Ridge")]:
+        vals = d[d["model"].str.contains(key, case=False)]["MAE_kWh"]
+        ok = ok and len(vals) > 0 and bool((abs(vals - EXPECTED[name]) < 1e-3).all())
+    check(ok, f"experiments/{fname} holds the corrected MAE values", warn=True)
+
+fs_path = exp / "fixed_settings.md"
+if fs_path.exists():
+    fs = fs_path.read_text(encoding="utf-8")
+    check("00:15 to 2019-01-01 00:00" in fs and "23:45" not in fs,
+          "experiments/fixed_settings.md has the corrected date range", warn=True)
+
 # ------------------------------------------------------------------ summary
 fails = [m for s, m in results if s == "FAIL"]
 warns = [m for s, m in results if s == "WARN"]
