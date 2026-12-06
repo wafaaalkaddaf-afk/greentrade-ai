@@ -201,11 +201,15 @@ python -m venv .venv
 source .venv/Scripts/activate        # Windows Git Bash (Linux/Mac: source .venv/bin/activate)
 pip install -r requirements.txt
 python data/download_data.py
+python run_preprocessing.py --csv data/raw/Steel_industry_data.csv --output outputs
 python -m src.run_baselines --author "YOUR NAME"
+python -m pytest -q
 ```
 
-The last command prints the validation MAE, RMSE and R2 of the three baselines
-and appends them to `experiments/experiment_log.csv`.
+`run_baselines` prints the validation MAE, RMSE and R2 of the three baselines
+(expected: 15.455 / 35.072 / 12.433 MAE) and writes
+`experiments/baseline_results_reproduced.csv` and `experiments/experiment_log_reproduced.csv`.
+Run all commands from the repository root.
 
 To explore the data, open `notebooks/01_eda.ipynb` in Jupyter or VS Code.
 
@@ -221,9 +225,9 @@ Reproduced values are saved in `experiments/baseline_results_reproduced.csv`. Th
 |---|---:|---:|---:|
 | Seasonal naive (tomorrow = today) | 15.4552 | 29.0388 | 0.1072 |
 | Last value | 35.0723 | 46.2315 | -1.2631 |
-| Ridge regression | 13.2675 | 19.1933 | 0.6100 |
+| Ridge regression | 12.4330 | 18.6448 | 0.6319 |
 
-These values were re-run from the uploaded CSV using the corrected pipeline in this package, with 11 features and 53 non-overlapping validation windows. Ridge regression is the strongest baseline in this run; subsequent neural models must be compared using the same feature set, split, stride and metrics.
+These values were re-run from the uploaded CSV using the corrected pipeline in this package, with 11 features and 53 non-overlapping validation windows. Ridge regression (alpha = 1.0, trained on all 24,337 training windows) is the strongest baseline in this run; subsequent neural models must be compared using the same feature set, split, stride and metrics.
 
 Final test results (mean ± std over 3 seeds, to be filled when the neural models are trained):
 
