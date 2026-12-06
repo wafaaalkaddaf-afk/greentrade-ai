@@ -57,6 +57,10 @@ def load_and_validate(csv_path: str | Path, expected_rows: int | None = 35040) -
     frame[TIMESTAMP] = pd.to_datetime(frame[TIMESTAMP], dayfirst=True, errors="coerce")
     if frame[TIMESTAMP].isna().any():
         raise ValueError("Unparseable timestamps found.")
+    # UCI quirk: readings at 00:00 (NSM == 0) are stamped with the date of the day
+    # that is ENDING, so they sit 24 h too early. They belong to the next day.
+    midnight = frame["NSM"] == 0
+    frame.loc[midnight, TIMESTAMP] = frame.loc[midnight, TIMESTAMP] + pd.Timedelta(days=1)
     frame = frame.sort_values(TIMESTAMP).reset_index(drop=True)
     if frame[TIMESTAMP].duplicated().any():
         raise ValueError("Duplicate timestamps found.")
