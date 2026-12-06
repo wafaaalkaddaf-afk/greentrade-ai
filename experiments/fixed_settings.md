@@ -2,7 +2,8 @@
 
 ## Dataset
 - UCI Steel Industry Energy Consumption, 35,040 rows and 11 raw CSV columns.
-- Date range: 2018-01-01 00:00 to 2018-12-31 23:45.
+- Date range: 2018-01-01 00:15 to 2019-01-01 00:00 (after the midnight-row fix below).
+- Timestamp fix: the raw CSV stamps each 00:00 reading (NSM = 0) with the date of the day that is ending, so those 365 rows are shifted by +1 day in `load_and_validate`; verified against NSM in 100% of rows.
 - Sampling interval verified: every 15 minutes, with no timestamp gaps or duplicates.
 - Target: `Usage_kWh`.
 
