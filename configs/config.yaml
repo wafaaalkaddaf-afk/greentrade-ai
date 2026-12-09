@@ -49,3 +49,29 @@ preprocessing:
 baselines:
   ridge_alpha: 1.0
   ridge_train_subsample: null   # null = use all training windows
+
+# ==========================================
+# Phase 3 - Neural Network Configuration
+# ==========================================
+
+neural_models:
+  types:
+    - simplernn
+    - lstm
+    - gru
+
+  units: 64
+  dropout: 0.2
+  activation: tanh
+  output_activation: linear
+
+training:
+  optimizer: adam
+  learning_rate: 0.001
+  batch_size: 64
+  epochs: 50
+  early_stopping_patience: 10
+  restore_best_weights: true
+  clipnorm: 1.0
+  loss: mse
+  shuffle: false
