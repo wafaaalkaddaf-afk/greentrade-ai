@@ -1,0 +1,30 @@
+{
+    "small_gradient": {
+        "gradient_before": [
+            0.30000001192092896,
+            0.4000000059604645
+        ],
+        "gradient_after": [
+            0.30000001192092896,
+            0.4000000059604645
+        ],
+        "norm_before": 0.5,
+        "norm_after": 0.5,
+        "clipping_applied": false,
+        "optimizer_clipping_verified": true
+    },
+    "large_gradient": {
+        "gradient_before": [
+            3.0,
+            4.0
+        ],
+        "gradient_after": [
+            0.6000000238418579,
+            0.800000011920929
+        ],
+        "norm_before": 5.0,
+        "norm_after": 1.0,
+        "clipping_applied": true,
+        "optimizer_clipping_verified": true
+    }
+}

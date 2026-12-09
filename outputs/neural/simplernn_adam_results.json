@@ -1,0 +1,21 @@
+{
+    "model": "simplernn",
+    "optimizer": "adam",
+    "seed": 42,
+    "parameters": 11104,
+    "units": 64,
+    "dropout": 0.2,
+    "learning_rate": 0.001,
+    "batch_size": 64,
+    "clipnorm": 1.0,
+    "epochs_trained": 47,
+    "best_epoch": 37,
+    "best_val_loss": 0.25743037462234497,
+    "training_time_seconds": 179.13439682600006,
+    "validation_metrics": {
+        "mae_kwh": 11.223704378476912,
+        "mse_kwh2": 304.477680683882,
+        "rmse_kwh": 17.449288830318615,
+        "r2": 0.6775685872884694
+    }
+}
