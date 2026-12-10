@@ -1,0 +1,12 @@
+{
+    "model": "lstm",
+    "optimizer": "adam",
+    "batch_size": 64,
+    "clipnorm": 1.0,
+    "loss_before": 1.923288345336914,
+    "loss_after": 1.8937851190567017,
+    "loss_decreased": true,
+    "loss_reduction_percent": 1.5339991193595126,
+    "global_gradient_norm_before": 0.41074928641319275,
+    "global_gradient_norm_after": 0.41074928641319275
+}

@@ -1,0 +1,21 @@
+{
+    "model": "gru",
+    "optimizer": "adam",
+    "seed": 42,
+    "parameters": 21024,
+    "units": 64,
+    "dropout": 0.2,
+    "learning_rate": 0.001,
+    "batch_size": 64,
+    "clipnorm": 1.0,
+    "epochs_trained": 29,
+    "best_epoch": 19,
+    "best_val_loss": 0.26902326941490173,
+    "training_time_seconds": 116.174505426,
+    "validation_metrics": {
+        "mae_kwh": 11.312193481469176,
+        "mse_kwh2": 318.1892889790932,
+        "rmse_kwh": 17.83786110998438,
+        "r2": 0.6630484647519272
+    }
+}

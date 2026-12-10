@@ -45,3 +45,100 @@ class RidgeBaseline:
 
     def predict(self, X):
         return self.model.predict(X.reshape(len(X), -1))
+
+
+# ==========================================
+# PHASE 3 - Neural Network Models
+# ==========================================
+
+def build_neural_model(
+    model_type,
+    input_shape=(96, 11),
+    horizon=96,
+    units=64,
+    dropout=0.2,
+    activation="tanh",
+    learning_rate=0.001,
+    optimizer_name="adam",
+    clipnorm=1.0,
+    seed=42
+):
+    """Build and compile a recurrent forecasting model."""
+
+    from tensorflow import keras
+    from tensorflow.keras import layers
+
+    keras.utils.set_random_seed(seed)
+
+    recurrent_layers = {
+        "simplernn": layers.SimpleRNN,
+        "lstm": layers.LSTM,
+        "gru": layers.GRU
+    }
+
+    model_type = model_type.lower()
+
+    if model_type not in recurrent_layers:
+        raise ValueError(f"Unknown model: {model_type}")
+
+    recurrent_class = recurrent_layers[model_type]
+
+    model = keras.Sequential([
+        keras.Input(
+            shape=input_shape,
+            name="input_window"
+        ),
+
+        recurrent_class(
+            units=units,
+            activation=activation,
+            return_sequences=False,
+            name="recurrent_layer"
+        ),
+
+        layers.Dropout(
+            rate=dropout,
+            name="dropout"
+        ),
+
+        layers.Dense(
+            units=horizon,
+            activation="linear",
+            name="forecast_output"
+        )
+
+    ], name=f"GreenTrade_{model_type}")
+
+    optimizer_name = optimizer_name.lower()
+
+    if optimizer_name == "adam":
+        optimizer = keras.optimizers.Adam(
+            learning_rate=learning_rate,
+            clipnorm=clipnorm
+        )
+
+    elif optimizer_name == "sgd":
+        optimizer = keras.optimizers.SGD(
+            learning_rate=learning_rate,
+            clipnorm=clipnorm
+        )
+
+    elif optimizer_name == "sgd_momentum":
+        optimizer = keras.optimizers.SGD(
+            learning_rate=learning_rate,
+            momentum=0.9,
+            clipnorm=clipnorm
+        )
+
+    else:
+        raise ValueError(
+            f"Unknown optimizer: {optimizer_name}"
+        )
+
+    model.compile(
+        optimizer=optimizer,
+        loss="mse",
+        metrics=["mae"]
+    )
+
+    return model

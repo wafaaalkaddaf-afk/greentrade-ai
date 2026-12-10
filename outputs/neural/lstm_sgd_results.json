@@ -1,0 +1,21 @@
+{
+    "model": "lstm",
+    "optimizer": "sgd",
+    "seed": 42,
+    "parameters": 25696,
+    "units": 64,
+    "dropout": 0.2,
+    "learning_rate": 0.001,
+    "batch_size": 64,
+    "clipnorm": 1.0,
+    "epochs_trained": 50,
+    "best_epoch": 50,
+    "best_val_loss": 0.5594499707221985,
+    "training_time_seconds": 175.78209622300028,
+    "validation_metrics": {
+        "mae_kwh": 21.10274434010863,
+        "mse_kwh2": 661.6935748481823,
+        "rmse_kwh": 25.723405195428196,
+        "r2": 0.29928921672932185
+    }
+}
