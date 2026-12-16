@@ -1,0 +1,40 @@
+# Phase 4: one-factor-at-a-time tuning and ablations (validation set only).
+# Every run = reference + the listed overrides. Nothing else changes.
+reference:
+  model: lstm
+  units: 64
+  dropout: 0.2
+  activation: tanh
+  learning_rate: 0.001
+  batch_size: 64
+  optimizer: adam
+  clipnorm: 1.0
+  shuffle: false
+  calendar_features: true
+  seed: 42
+
+max_epochs: 50
+patience: 10
+
+# Tuning: each factor has 3 values (the third one is the reference).
+tuning:
+  learning_rate: [0.0003, 0.003]
+  batch_size: [32, 128]
+  optimizer: [sgd, sgd_momentum]
+  units: [32, 128]
+
+# Ablations: each answers one question against the reference.
+ablations:
+  dropout:
+    - {dropout: 0.0}
+  activation:
+    - {activation: relu}
+    - {activation: sigmoid}
+  lstm_vs_gru_recurrent_params:
+    - {model: gru, units: 74}     # recurrent layer only: 19,314 for GRU-74 vs 19,456 for LSTM-64; total model params differ
+  calendar_features:
+    - {calendar_features: false}
+  shuffle:
+    - {shuffle: true}             # shuffles training windows only, after the chronological split
+
+final_seeds: [42, 43, 44]

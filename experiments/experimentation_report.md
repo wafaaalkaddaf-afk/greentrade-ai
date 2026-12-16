@@ -1,8 +1,7 @@
 #  Experimentation Report
 
 ## 1. Role and Responsibilities
-Member 4 is responsible for experiment tracking, reproducibility,
-evaluation consistency, and comparison of model results.
+Member 5 (Experimentation Engineer) is responsible for systematic hyperparameter tuning, ablation studies, experiment tracking, reproducibility, and learning-curve interpretation.
 
 ## 2. Experiment Setup
 - Dataset: UCI Steel Industry Energy Consumption.
@@ -18,12 +17,12 @@ evaluation consistency, and comparison of model results.
 
 | Model | MAE (kWh) | RMSE (kWh) | R2 |
 |---|---:|---:|---:|
-| Seasonal Naive | 15.4552 | 29.0388 | 0.1072 |
-| Last Value | 35.0723 | 46.2315 | -1.2631 |
-| Ridge Regression | 13.2578 | 19.1908 | 0.6101 |
+| Seasonal Naive | 15.4546 | 29.0386 | 0.1070 |
+| Last Value | 31.0561 | 41.6237 | -0.8347 |
+| Ridge Regression | 12.5798 | 18.8115 | 0.6253 |
 
-These are recovered historical validation results, not newly executed
-experiments. The original run timestamps were not available.
+These values match `baseline_results_reproduced.csv` and
+`experiment_log_reproduced.csv` (validation, 53 windows).
 
 ## 4. Initial Findings
 Ridge Regression achieved the lowest MAE and RMSE and the highest R2
@@ -39,30 +38,70 @@ The Last Value baseline performed worst, with a negative R2.
 - Shared experiment settings are documented in fixed_settings.md.
 - The random seed is fixed at 42.
 
-## 6. Protocol Alignment Issue
-The current README and recovered baseline results use 11 features
-and validation stride 96, resulting in 53 validation windows.
+## 6. Shared Protocol
+The project design and `fixed_settings.md` agree on 11 input features,
+chronological 70/15/15 splits, training stride 1, and validation/test
+stride 96 (53 non-overlapping windows per evaluation split). The older
+12-feature / stride-1 note is not the active protocol. All comparisons
+must follow the fixed settings unless the team formally changes them.
 
-An earlier model-design discussion mentioned 12 features and validation
-stride 1. The team must confirm the shared protocol before comparing
-results from different models.
+## 7. Phase 4: Tuning and Ablations
+The Phase 4 plan is in `configs/phase4.yaml`, and its runner is
+`src/run_experiments.py`. It contains 15 reference/tuning/ablation runs:
+one reference, eight one-factor tuning alternatives, and six ablation
+variants across five ablation questions. The combined best settings are
+then trained once as `selected_validation` before the three final seeds
+(42, 43, 44). This extra validation run checks that the independently
+selected factor values work together.
 
-If the protocol changes, all models and baselines must be evaluated
-using the same feature set, data split, and evaluation windows.
+The runner loads only training and validation arrays; it does not load
+the held-out test set. Selection is based on validation MAE. The final
+three-seed results should be reported as mean ± standard deviation.
 
-## 7. Next Steps
-1. Confirm the feature count and validation stride with the team.
-2. Record each model experiment and its hyperparameters.
-3. Compare all models using the same validation protocol.
-4. Select the best model using validation MAE.
-5. Evaluate the selected model on the test set only for final reporting.
-6. Document tuning and ablation experiments when completed.
+Run from the repository root:
+
+```bash
+python -m src.run_experiments --author "YOUR NAME" --stage tune
+python -m src.run_experiments --author "YOUR NAME" --stage select
+python -m src.run_experiments --author "YOUR NAME" --stage final
+```
 
 ## 8. Deliverable Status
-- [x] Experiment log created.
-- [x] Unified baseline results created.
-- [x] Metrics guide created.
-- [x] Fixed settings documented.
-- [x] Experimentation report created.
-- [ ] Team confirmation of the shared evaluation protocol.
-- [ ] Additional model experiments and final test evaluation.
+
+- [x] Phase 1 shared protocol documented.
+- [x] Baseline and Phase 3 experiment logs available.
+- [x] Phase 4 configuration and runner integrated.
+- [x] Phase 4 plan tests passed (3 tests).
+- [x] Completed 15 Phase 4 tuning and ablation experiments.
+- [x] Selected the final configuration using validation MAE.
+- [x] Completed combined configuration validation.
+- [x] Completed three final-seed experiments (42, 43, 44).
+- [x] Generated Phase 4 results tables and learning curves.
+- [x] Calculated mean and standard deviation across final seeds.
+- [ ] Complete final test-set evaluation with the Evaluation/Deployment owner.
+- [ ] Complete error analysis and report the failure categories.
+
+### Phase 4 Final Results
+
+Selected configuration:
+- Model: LSTM
+- Units: 128
+- Dropout: 0.2
+- Activation: tanh
+- Learning rate: 0.003
+- Batch size: 64
+- Optimizer: Adam
+- Calendar features: Enabled
+- Shuffle: False
+
+Final validation results across three random seeds:
+
+| Metric | Mean ± Std |
+|---|---:|
+| MAE (kWh) | 10.1529 ± 0.3098 |
+| RMSE (kWh) | 17.1320 ± 0.1254 |
+| R² | 0.6892 ± 0.0045 |
+
+The final configuration was evaluated using three random seeds (42, 43, and 44). These are validation results, not test-set results.
+
+The held-out test set was not used during hyperparameter tuning or configuration selection. Final test evaluation remains pending coordination with the Evaluation/Deployment owner.
