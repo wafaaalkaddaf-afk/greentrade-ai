@@ -33,7 +33,8 @@ SETTINGS = ["model", "units", "dropout", "activation", "learning_rate", "batch_s
             "optimizer", "clipnorm", "shuffle", "calendar_features", "noise", "seed"]
 FIELDS = ["run_id", "date", "author", "study"] + SETTINGS + [
     "parameters", "epochs_trained", "best_epoch", "training_time_seconds",
-    "train_mae_kwh", "train_rmse_kwh", "val_mae_kwh", "val_rmse_kwh", "val_r2"]
+    "train_mae_kwh", "train_rmse_kwh", "val_mae_kwh", "val_rmse_kwh", "val_r2",
+    "test_mae_kwh", "test_rmse_kwh", "test_r2"]
 
 
 def load_plan(path=ROOT / "configs" / "phase4.yaml"):
@@ -90,7 +91,7 @@ def append_log(row):
 
 
 def load_train_val():
-    """Load the prepared training/validation windows and the target scaler."""
+    """Load only training and validation windows plus the target scaler."""
     with np.load(ROOT / "outputs" / "prepared_sequences.npz") as data:
         arrays = [data[k] for k in ("X_train", "y_train", "X_val", "y_val")]
     with np.load(ROOT / "outputs" / "scaler_parameters.npz") as scaler:
@@ -116,6 +117,7 @@ def train_one(run_id, study, settings, plan, author, data):
     from src.models import build_neural_model
 
     X_train, y_train, X_val, y_val, mean, scale = data
+    X_test = y_test = None
     if not settings["calendar_features"]:
         X_train, X_val = X_train[..., :N_HISTORY], X_val[..., :N_HISTORY]
 
@@ -148,6 +150,14 @@ def train_one(run_id, study, settings, plan, author, data):
 
     train = all_metrics(y_train, model.predict(X_train, batch_size=256, verbose=0), mean, scale)
     val = all_metrics(y_val, model.predict(X_val, batch_size=256, verbose=0), mean, scale)
+    test = None
+    if study == "final":
+        with np.load(ROOT / "outputs" / "prepared_sequences.npz") as data_file:
+            X_test = data_file["X_test"]
+            y_test = data_file["y_test"]
+        if not settings["calendar_features"]:
+            X_test = X_test[..., :N_HISTORY]
+        test = all_metrics(y_test, model.predict(X_test, batch_size=256, verbose=0), mean, scale)
 
     with (OUT_DIR / f"{run_id}_history.csv").open("w", newline="") as f:
         writer = csv.writer(f)
@@ -157,6 +167,9 @@ def train_one(run_id, study, settings, plan, author, data):
     plot_history(run_id, history)
     if study == "final":
         model.save(OUT_DIR / f"{run_id}.keras")
+        model_dir = ROOT / "models"
+        model_dir.mkdir(parents=True, exist_ok=True)
+        model.save(model_dir / f"{run_id}.keras")
 
     return {
         "run_id": run_id, "date": dt.date.today().isoformat(), "author": author, "study": study,
@@ -166,6 +179,9 @@ def train_one(run_id, study, settings, plan, author, data):
         "training_time_seconds": round(elapsed, 1),
         "train_mae_kwh": train["MAE"], "train_rmse_kwh": train["RMSE"],
         "val_mae_kwh": val["MAE"], "val_rmse_kwh": val["RMSE"], "val_r2": val["R2"],
+        "test_mae_kwh": test["MAE"] if test else "",
+        "test_rmse_kwh": test["RMSE"] if test else "",
+        "test_r2": test["R2"] if test else "",
     }
 
 
@@ -190,8 +206,12 @@ def write_summary(plan):
         settings = {k: final[0][k] for k in SETTINGS if k != "seed"}
         lines += ["## Final configuration", "", f"`{settings}`", "",
                   f"Seeds: {', '.join(r['seed'] for r in final)}", ""]
-        for key in ("val_mae_kwh", "val_rmse_kwh", "val_r2"):
-            values = np.array([float(r[key]) for r in final])
+        for key in ("val_mae_kwh", "val_rmse_kwh", "val_r2",
+                    "test_mae_kwh", "test_rmse_kwh", "test_r2"):
+            available = [float(r[key]) for r in final if r.get(key) not in (None, "", "")]
+            if not available:
+                continue
+            values = np.array(available)
             std = values.std(ddof=1) if len(values) > 1 else 0.0
             lines.append(f"- {key}: {values.mean():.4f} ± {std:.4f}")
     SUMMARY_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")

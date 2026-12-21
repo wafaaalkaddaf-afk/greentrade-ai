@@ -1,0 +1,25 @@
+{
+  "hardware": "local Windows CPU benchmark",
+  "warmup_inference_ms": 119.35379999340512,
+  "runs": 20,
+  "mean_inference_ms": 92.27181000023847,
+  "median_inference_ms": 91.8115999957081,
+  "std_inference_ms": 3.8690870688832444,
+  "models": [
+    {
+      "seed": 42,
+      "path": "models/final_seed42.keras",
+      "size_bytes": 1035267
+    },
+    {
+      "seed": 43,
+      "path": "models/final_seed43.keras",
+      "size_bytes": 1035267
+    },
+    {
+      "seed": 44,
+      "path": "models/final_seed44.keras",
+      "size_bytes": 1035267
+    }
+  ]
+}

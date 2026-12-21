@@ -1,4 +1,19 @@
 {
+    "training_config": {
+        "model": "gru",
+        "optimizer": "adam",
+        "seed": 42,
+        "units": 64,
+        "dropout": 0.2,
+        "activation": "tanh",
+        "learning_rate": 0.001,
+        "batch_size": 64,
+        "clipnorm": 1.0,
+        "epochs": 50,
+        "early_stopping_patience": 10,
+        "restore_best_weights": true,
+        "shuffle": false
+    },
     "model": "gru",
     "optimizer": "adam",
     "seed": 42,
@@ -10,12 +25,12 @@
     "clipnorm": 1.0,
     "epochs_trained": 29,
     "best_epoch": 19,
-    "best_val_loss": 0.26902326941490173,
-    "training_time_seconds": 116.174505426,
+    "best_val_loss": 0.26902323961257935,
+    "training_time_seconds": 274.794781900011,
     "validation_metrics": {
-        "mae_kwh": 11.312193481469176,
-        "mse_kwh2": 318.1892889790932,
-        "rmse_kwh": 17.83786110998438,
-        "r2": 0.6630484647519272
+        "mae_kwh": 11.312193969277647,
+        "mse_kwh2": 318.18923065526144,
+        "rmse_kwh": 17.83785947515176,
+        "r2": 0.6630485265148631
     }
 }

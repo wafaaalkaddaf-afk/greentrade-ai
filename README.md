@@ -4,9 +4,8 @@
 Framework: TensorFlow/Keras. Track: sequence forecasting (SimpleRNN, LSTM, GRU).
 
 
-**Status:** Project setup and problem framing are in progress.
-EDA, baseline experiments, and preprocessing are being integrated.
-Neural network training and final evaluation are planned next.
+**Status:** Data pipeline, baseline experiments, recurrent neural models,
+tuning, ablations, and multi-seed experiment logging are implemented.
 
 
 
@@ -165,7 +164,7 @@ python data/download_data.py
    - *Last value*: repeat the last reading for the next 24 h.
    - *Ridge regression*: a linear model on the flattened input window.
 7. **Neural models** (SimpleRNN, LSTM, GRU, built in Keras): trained with MSE loss and compared with the baselines on MAE in kWh.
-8. **Logging:** every run is appended to `experiments/experiment_log.csv`.
+8. **Logging:** every run is appended to `experiments/experiment_log_reproduced.csv` (baselines), `experiments/phase3_experiment_log.csv` (Phase 3), and `experiments/phase4_experiment_log.csv` (Phase 4 tuning/ablations/final seeds).
 
 ## 8. Repository structure
 
@@ -178,11 +177,12 @@ greentrade-ai/
 ├── data/
 │   └── download_data.py   downloads the dataset (no raw data in git)
 ├── docs/                  model design and metrics notes
-├── notebooks/             01_eda.ipynb, 02_results.ipynb
+├── notebooks/             01_eda.ipynb, 02_preprocessing.ipynb, 02_results.ipynb
 ├── src/
 │   ├── data.py            loading, cleaning, splitting, scaling, windowing
 │   ├── models.py          baselines and neural architectures
-│   ├── train.py           training loop, callbacks, logging
+│   ├── train_neural.py    recurrent training loop and callbacks
+│   ├── run_experiments.py tuning, ablations and 3-seed final runs
 │   ├── evaluate.py        metrics in kWh, plots, error analysis
 │   ├── predict.py         inference on raw input
 │   └── run_baselines.py   evaluates the baselines and logs them
@@ -206,6 +206,9 @@ python -m src.run_baselines --author "YOUR NAME"
 python -m pytest -q
 ```
 
+Use Python 3.10-3.12 for TensorFlow compatibility. On Windows, replace
+`python` with `py` if `python` is not available.
+
 `run_baselines` prints the validation MAE, RMSE and R2 of the three baselines
 (expected: 15.455 / 31.056 / 12.580 MAE) and writes
 `experiments/baseline_results_reproduced.csv` and `experiments/experiment_log_reproduced.csv`.
@@ -213,8 +216,45 @@ Run all commands from the repository root.
 
 To explore the data, open `notebooks/01_eda.ipynb` in Jupyter or VS Code.
 
-Commands for training, evaluation and the demo will be added as those modules
-are merged.
+Train recurrent models with:
+
+```bash
+python -m src.train_neural --model all
+python -m src.run_experiments --author "YOUR NAME" --stage tune
+python -m src.run_experiments --author "YOUR NAME" --stage select
+python -m src.run_experiments --author "YOUR NAME" --stage final
+```
+
+`src.train_neural` saves each completed model, metrics, training history, and
+learning curve under `outputs/neural/`. It reuses completed runs with matching
+settings on later invocations. Add `--force` to train again, for example:
+
+```bash
+python -m src.train_neural --model all --force
+```
+
+Evaluate the held-out test set only after model selection:
+
+```bash
+python -m src.evaluate
+```
+
+Run a raw-CSV 96-row forecast or start the live demo:
+
+```bash
+python -m src.predict --csv data/raw/Steel_industry_data.csv --json
+py -m streamlit run app/app.py
+```
+
+The held-out test report, final model files, worst-window analysis, technical
+report, and slides are included:
+
+- `experiments/test_results.json`
+- `experiments/test_worst_20.csv`
+- `experiments/deployment_metrics.json`
+- `models/final_seed42.keras`, `models/final_seed43.keras`, `models/final_seed44.keras`
+- `report/technical_report.pdf`
+- `report/slides.pptx`
 
 ## 10. Results
 
@@ -229,13 +269,22 @@ Reproduced values are saved in `experiments/baseline_results_reproduced.csv`. Th
 
 These values were re-run from the uploaded CSV using the corrected pipeline in this package, with 11 features and 53 non-overlapping validation windows. Ridge regression (alpha = 1.0, trained on all 24,337 training windows; timestamps corrected for the UCI midnight-row quirk, see Limitations) is the strongest baseline in this run; subsequent neural models must be compared using the same feature set, split, stride and metrics.
 
-Final test results (mean ± std over 3 seeds, to be filled when the neural models are trained):
+Final held-out test results:
 
-| Model | Test MAE (kWh) | Test RMSE | Test R2 |
-|---|---|---|---|
-| SimpleRNN | | | |
-| LSTM | | | |
-| GRU | | | |
+| Model | Test MAE (kWh) | Test RMSE (kWh) | Test R2 |
+|---|---:|---:|---:|
+| Seasonal naive | 14.8054 | 27.1763 | 0.2502 |
+| Last value | 21.3817 | 37.6538 | -0.4393 |
+| Ridge regression | 14.2311 | 19.7852 | 0.6026 |
+| Final LSTM seed 42 | 11.8520 | 18.8830 | 0.6380 |
+| Final LSTM seed 43 | 11.1618 | 17.8015 | 0.6783 |
+| Final LSTM seed 44 | 11.2102 | 18.1814 | 0.6644 |
+| Three-seed mean ± std | 11.4080 ± 0.3853 | 18.2886 ± 0.5487 | 0.6602 ± 0.0205 |
+| Final LSTM ensemble | **11.2207** | **18.1097** | **0.6671** |
+
+The ensemble improves test MAE by 21.15% over Ridge and 24.22% over seasonal naive.
+Full machine-readable metrics are in `experiments/test_results.json`; the 20 worst
+windows are listed in `experiments/test_worst_20.csv`.
 
 ## 11. Project status
 
@@ -246,9 +295,10 @@ Final test results (mean ± std over 3 seeds, to be filled when the neural model
 | Data pipeline (leak-free split, scaling, windows) | Data Engineer / Tech Lead | Done |
 | EDA with findings table | Tech Lead | Done |
 | Baselines | Tech Lead | Done |
-| Models A, B, C with hand parameter counts | Model Architect | Planned |
-| Tuning and ablations | Experimentation Engineer | Planned |
-| Evaluation, error analysis, inference and demo | Evaluation Engineer | Planned |
+| Models A, B, C with hand parameter counts | Model Architect | Done |
+| Tuning and ablations | Experimentation Engineer | Done |
+| Held-out test evaluation and 20-window analysis | Evaluation Engineer | Done |
+| Saved final models and preprocessing objects | Evaluation Engineer | Done |
 
 ## 12. Team contributions
 
@@ -257,8 +307,8 @@ Final test results (mean ± std over 3 seeds, to be filled when the neural model
 | Wafaa | wafaaalkaddaf-afk | Tech Lead, EDA, baselines | README, configs, notebooks/01_eda.ipynb, src/data.py, src/models.py (baselines), src/evaluate.py (metrics) | B001-B003 |
 | Mariam | Maryam7075m | Data Engineer | src/data.py | imbalance/augmentation ablations |
 | Donia | dodoali202005-netizen | Model Architect | src/models.py (Models B, C) | architecture and regularization ablations |
-| Menna Allah Ahmed| mn26-s | Experimentation Engineer | src/train.py, experiments/ | learning-rate, batch-size, optimizer studies |
-| RodinaHasaan |  | Evaluation and Deployment | src/evaluate.py, src/predict.py, app/ | evaluation of all models |
+| Menna Allah Ahmed| mn26-s | Experimentation Engineer | src/run_experiments.py, src/train_neural.py, experiments/ | learning-rate, batch-size, optimizer studies |
+| Rodina Hassan | RodinaHassan | Evaluation and Deployment | src/evaluate.py, src/predict.py, app/, report/ | held-out test evaluation, 20-window error analysis, latency benchmark |
 
 ## 13. Limitations and ethics
 
@@ -269,7 +319,11 @@ Final test results (mean ± std over 3 seeds, to be filled when the neural model
 
 ## 14. AI tools statement
 
-AI-tool assistance must be disclosed according to the course policy. The team should state which tools were used, what they assisted with, and which team members reviewed, ran, and take responsibility for the final code and results. Edit this statement to accurately reflect your team's actual use.
+AI coding assistance was used as an engineering aid to inspect the repository,
+refactor inference and report-generation scripts, add regression tests, and
+format documentation. Every architecture choice, training run, evaluation
+check, and reported metric was reviewed, executed, and verified by the team
+members.
 
 ## 15. References
 

@@ -4,14 +4,21 @@ from sklearn.linear_model import Ridge
 
 
 class SeasonalNaive:
-    """Tomorrow = today: repeat the last 24 h (needs input_len == output_len)."""
+    """Tomorrow = today: repeat the last horizon readings."""
     name = "Seasonal naive (tomorrow = today)"
+
+    def __init__(self, output_len=96):
+        self.output_len = output_len
 
     def fit(self, X, y):
         return self
 
     def predict(self, X):
-        return X[:, -96:, 0]
+        if X.shape[1] < self.output_len:
+            raise ValueError(
+                f"Seasonal naive needs at least {self.output_len} input steps."
+            )
+        return X[:, -self.output_len:, 0]
 
 
 class LastValue:
@@ -82,6 +89,17 @@ def build_neural_model(
         raise ValueError(f"Unknown model: {model_type}")
 
     recurrent_class = recurrent_layers[model_type]
+    recurrent_kwargs = {
+        "units": units,
+        "activation": activation,
+        "return_sequences": False,
+        "name": "recurrent_layer",
+    }
+    if activation.lower() == "relu":
+        recurrent_kwargs.update({
+            "kernel_initializer": "he_uniform",
+            "recurrent_initializer": "orthogonal",
+        })
 
     model = keras.Sequential([
         keras.Input(
@@ -89,12 +107,7 @@ def build_neural_model(
             name="input_window"
         ),
 
-        recurrent_class(
-            units=units,
-            activation=activation,
-            return_sequences=False,
-            name="recurrent_layer"
-        ),
+        recurrent_class(**recurrent_kwargs),
 
         layers.Dropout(
             rate=dropout,

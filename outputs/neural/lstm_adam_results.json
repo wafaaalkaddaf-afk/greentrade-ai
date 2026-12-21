@@ -1,4 +1,19 @@
 {
+    "training_config": {
+        "model": "lstm",
+        "optimizer": "adam",
+        "seed": 42,
+        "units": 64,
+        "dropout": 0.2,
+        "activation": "tanh",
+        "learning_rate": 0.001,
+        "batch_size": 64,
+        "clipnorm": 1.0,
+        "epochs": 50,
+        "early_stopping_patience": 10,
+        "restore_best_weights": true,
+        "shuffle": false
+    },
     "model": "lstm",
     "optimizer": "adam",
     "seed": 42,
@@ -8,14 +23,14 @@
     "learning_rate": 0.001,
     "batch_size": 64,
     "clipnorm": 1.0,
-    "epochs_trained": 25,
-    "best_epoch": 15,
-    "best_val_loss": 0.24868667125701904,
-    "training_time_seconds": 102.3727400539999,
+    "epochs_trained": 33,
+    "best_epoch": 23,
+    "best_val_loss": 0.24699968099594116,
+    "training_time_seconds": 269.2223077999952,
     "validation_metrics": {
-        "mae_kwh": 10.409696106401753,
-        "mse_kwh2": 294.1360141682074,
-        "rmse_kwh": 17.150393994547397,
-        "r2": 0.6885200571530288
+        "mae_kwh": 10.381351756746188,
+        "mse_kwh2": 292.14072850878966,
+        "rmse_kwh": 17.09212475114752,
+        "r2": 0.6906329961785893
     }
 }

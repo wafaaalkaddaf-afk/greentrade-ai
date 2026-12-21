@@ -126,9 +126,43 @@ def save_learning_curves(history, run_name):
     plt.close(fig)
 
 
+def load_cached_results(run_name, expected_settings, output_dir=OUTPUT_DIR, force=False):
+    """Return completed results when their saved artifacts match this run."""
+    if force:
+        return None
+
+    model_path = output_dir / f"{run_name}.keras"
+    results_path = output_dir / f"{run_name}_results.json"
+    history_path = output_dir / f"{run_name}_history.csv"
+    curve_path = output_dir / f"{run_name}_learning_curve.png"
+    incomplete_path = output_dir / f"{run_name}.incomplete"
+    if incomplete_path.exists():
+        return None
+    if not all(path.is_file() for path in (model_path, results_path, history_path, curve_path)):
+        return None
+
+    with results_path.open("r", encoding="utf-8") as results_file:
+        results = json.load(results_file)
+
+    saved_settings = results.get("training_config")
+    if saved_settings is not None:
+        matches = saved_settings == expected_settings
+    else:
+        # Older result files predate the full settings fingerprint.
+        legacy_keys = (
+            "model", "optimizer", "seed", "units", "dropout",
+            "learning_rate", "batch_size", "clipnorm",
+        )
+        matches = all(results.get(key) == expected_settings[key] for key in legacy_keys)
+
+    if not matches:
+        return None
+    return results
+
+
 # 5. Train one model
 
-def train_model(model_type, optimizer_name=None):
+def train_model(model_type, optimizer_name=None, force=False):
 
     config = load_config()
 
@@ -141,6 +175,33 @@ def train_model(model_type, optimizer_name=None):
 
     seed = config["project"]["seed"]
 
+    run_name = f"{model_type}_{optimizer_name}"
+    expected_settings = {
+        "model": model_type,
+        "optimizer": optimizer_name,
+        "seed": seed,
+        "units": neural["units"],
+        "dropout": neural["dropout"],
+        "activation": neural["activation"],
+        "learning_rate": training["learning_rate"],
+        "batch_size": training["batch_size"],
+        "clipnorm": training["clipnorm"],
+        "epochs": training["epochs"],
+        "early_stopping_patience": training["early_stopping_patience"],
+        "restore_best_weights": training["restore_best_weights"],
+        "shuffle": training["shuffle"],
+    }
+
+    cached_results = load_cached_results(
+        run_name, expected_settings, output_dir=OUTPUT_DIR, force=force
+    )
+    if cached_results is not None:
+        print(f"\n{run_name}: using saved model and results (skipping training).")
+        print("\nSaved Training Results:")
+        print(json.dumps(cached_results, indent=4))
+        print("Use --force to train this run again.")
+        return cached_results
+
     tf.keras.backend.clear_session()
     tf.keras.utils.set_random_seed(seed)
 
@@ -149,8 +210,8 @@ def train_model(model_type, optimizer_name=None):
         X_val, y_val,
         mean, scale
     ) = load_data()
-
-    run_name = f"{model_type}_{optimizer_name}"
+    incomplete_path = OUTPUT_DIR / f"{run_name}.incomplete"
+    incomplete_path.write_text("Training is in progress or did not finish.\n", encoding="utf-8")
 
     model = build_neural_model(
         model_type=model_type,
@@ -165,7 +226,7 @@ def train_model(model_type, optimizer_name=None):
         seed=seed
     )
 
-    model.summary()
+    model.summary() 
 
     early_stopping = tf.keras.callbacks.EarlyStopping(
         monitor="val_loss",
@@ -208,6 +269,7 @@ def train_model(model_type, optimizer_name=None):
     )
 
     results = {
+        "training_config": expected_settings,
         "model": model_type,
         "optimizer": optimizer_name,
         "seed": seed,
@@ -239,6 +301,7 @@ def train_model(model_type, optimizer_name=None):
     save_learning_curves(
         history.history, run_name
     )
+    incomplete_path.unlink()
 
     print("\nTraining Results:")
     print(json.dumps(results, indent=4))
@@ -263,6 +326,11 @@ if __name__ == "__main__":
         choices=["adam", "sgd", "sgd_momentum"],
         default=None
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Retrain even when matching completed results already exist."
+    )
 
     args = parser.parse_args()
 
@@ -276,5 +344,6 @@ if __name__ == "__main__":
 
         train_model(
             model_type,
-            args.optimizer
+            args.optimizer,
+            force=args.force,
         )

@@ -54,9 +54,11 @@ then trained once as `selected_validation` before the three final seeds
 (42, 43, 44). This extra validation run checks that the independently
 selected factor values work together.
 
-The runner loads only training and validation arrays; it does not load
-the held-out test set. Selection is based on validation MAE. The final
-three-seed results should be reported as mean ± standard deviation.
+The runner loads only training and validation arrays during tuning and
+selection. Test arrays are loaded only inside each final-seed run after
+the configuration has been selected. Selection is based on validation MAE.
+The final three-seed results should be reported as mean ± standard
+deviation.
 
 Run from the repository root:
 
@@ -78,8 +80,8 @@ python -m src.run_experiments --author "YOUR NAME" --stage final
 - [x] Completed three final-seed experiments (42, 43, 44).
 - [x] Generated Phase 4 results tables and learning curves.
 - [x] Calculated mean and standard deviation across final seeds.
-- [ ] Complete final test-set evaluation with the Evaluation/Deployment owner.
-- [ ] Complete error analysis and report the failure categories.
+- [x] Complete final test-set evaluation with `python -m src.evaluate`.
+- [x] Complete 20-window worst-case error analysis.
 
 ### Phase 4 Final Results
 
@@ -102,6 +104,4 @@ Final validation results across three random seeds:
 | RMSE (kWh) | 17.1320 ± 0.1254 |
 | R² | 0.6892 ± 0.0045 |
 
-The final configuration was evaluated using three random seeds (42, 43, and 44). These are validation results, not test-set results.
-
-The held-out test set was not used during hyperparameter tuning or configuration selection. Final test evaluation remains pending coordination with the Evaluation/Deployment owner.
+The final configuration was evaluated using three random seeds (42, 43, and 44). The validation results above were used strictly for model selection; final held-out test evaluation and 20-window worst-case error analysis are complete and recorded in `experiments/test_results.json` and `experiments/test_worst_20.csv`.
