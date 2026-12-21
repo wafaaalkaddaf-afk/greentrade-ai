@@ -36,5 +36,8 @@ ablations:
     - {calendar_features: false}
   shuffle:
     - {shuffle: true}             # shuffles training windows only, after the chronological split
+  augmentation_noise:
+    - {noise: 0.02}               # Gaussian noise on training windows only
+    - {noise: 0.05}
 
 final_seeds: [42, 43, 44]
