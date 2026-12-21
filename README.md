@@ -239,11 +239,13 @@ Evaluate the held-out test set only after model selection:
 python -m src.evaluate
 ```
 
-Run a raw-CSV 96-row forecast or start the live demo:
+Run a raw-CSV 96-row forecast, start the full multi-screen dashboard, or launch
+the single-page forecast demo:
 
 ```bash
 python -m src.predict --csv data/raw/Steel_industry_data.csv --json
-py -m streamlit run app/app.py
+python -m streamlit run app/dashboard.py
+python -m streamlit run app/app.py
 ```
 
 The held-out test report, final model files, worst-window analysis, technical

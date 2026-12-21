@@ -38,6 +38,81 @@ def _load_scalers(root: Path) -> tuple[StandardScaler, StandardScaler]:
     return target_scaler, other_scaler
 
 
+def normalize_inference_rows(
+    frame: pd.DataFrame,
+    timestamps_adjusted: bool | None = None,
+) -> pd.DataFrame:
+    """Validate meter readings and normalize raw UCI midnight timestamps."""
+    required = {"date", *NUMERIC_HISTORY}
+    missing = sorted(required.difference(frame.columns))
+    if missing:
+        raise ValueError(f"Missing inference columns: {missing}")
+
+    frame = frame.copy()
+    if timestamps_adjusted is None and frame.attrs.get("timestamps_adjusted"):
+        timestamps_adjusted = True
+    if not pd.api.types.is_datetime64_any_dtype(frame["date"]):
+        frame["date"] = pd.to_datetime(
+            frame["date"], format="mixed", dayfirst=True, errors="coerce"
+        )
+    if frame["date"].isna().any():
+        raise ValueError("Unparseable timestamps found.")
+    if frame["date"].dt.tz is not None:
+        raise ValueError("Use local timezone-naive 15-minute meter timestamps.")
+
+    for column in NUMERIC_HISTORY:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    if not np.isfinite(frame[NUMERIC_HISTORY].to_numpy(dtype=float)).all():
+        raise ValueError("Missing, non-numeric or non-finite meter readings found.")
+
+    def is_consecutive(dates: pd.Series) -> bool:
+        return not dates.duplicated().any() and (
+            dates.diff().dropna() == pd.Timedelta(minutes=15)
+        ).all()
+
+    original = frame["date"]
+    shifted = original.copy()
+    midnight = (
+        (original.dt.hour == 0)
+        & (original.dt.minute == 0)
+        & (original.dt.second == 0)
+    )
+    if "NSM" in frame:
+        nsm = pd.to_numeric(frame["NSM"], errors="coerce")
+        expected_nsm = (
+            original.dt.hour * 3600
+            + original.dt.minute * 60
+            + original.dt.second
+        )
+        if not nsm.eq(expected_nsm).all():
+            raise ValueError("NSM does not agree with the time of day.")
+    shifted.loc[midnight] += pd.Timedelta(days=1)
+
+    if timestamps_adjusted is True:
+        dates = original
+    elif timestamps_adjusted is False:
+        dates = shifted
+    elif is_consecutive(original):
+        dates = original
+    elif is_consecutive(shifted):
+        dates = shifted
+    elif is_consecutive(original.sort_values()):
+        dates = original
+    elif is_consecutive(shifted.sort_values()):
+        dates = shifted
+    else:
+        raise ValueError("Inference rows must be exactly 15 minutes apart.")
+
+    frame["date"] = dates
+    frame = frame.sort_values("date").reset_index(drop=True)
+    if not is_consecutive(frame["date"]):
+        raise ValueError(
+            "Inference rows must be exactly 15 minutes apart, with no duplicates."
+        )
+    frame.attrs["timestamps_adjusted"] = True
+    return frame
+
+
 def preprocess_raw_rows(
     frame: pd.DataFrame,
     root: Path = ROOT,
