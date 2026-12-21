@@ -77,7 +77,7 @@ class DashboardTests(unittest.TestCase):
     def test_model_comparison_matches_artifacts(self):
         table = core.comparison_table()
         self.assertEqual(len(table), 6)
-        self.assertEqual(set(table.iloc[:3]["Source"]), {"P3-001", "P3-002", "P3-003"})
+        self.assertEqual(set(table.iloc[:3]["Source"]), {"P3-006", "P3-007", "P3-008"})
 
 
 if __name__ == "__main__":

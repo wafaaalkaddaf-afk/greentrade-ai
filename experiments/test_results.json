@@ -325,6 +325,14 @@
       "size_bytes": 1035267
     }
   ],
-  "evaluation_protocol": "Held-out test set; 53 non-overlapping 96-step windows; metrics in original kWh.",
-  "proposed_error_fix": "Add a 168-hour or multi-scale seasonal context path and explicitly train/test on unusual peak transitions."
+  "evaluation_protocol": "Held-out test set; 53 non-overlapping 96-step target blocks; metrics in original kWh.",
+  "proposed_error_fix": "Add a 168-hour or multi-scale seasonal context path and explicitly train/test on unusual peak transitions.",
+  "deployment_postprocessing": {
+    "protocol": "Frozen ensemble averaged in scaled space, inverse-scaled, then floored at zero; not used for model selection.",
+    "negative_steps_clipped": 3,
+    "total_steps": 5088,
+    "MAE": 11.220035552978516,
+    "RMSE": 18.10957908630371,
+    "R2": 0.6670658588409424
+  }
 }

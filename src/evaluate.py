@@ -79,13 +79,14 @@ def evaluate_final_on_test(root="."):
     with (root / "configs" / "config.yaml").open("r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
-    from src.data import build_datasets
     from src.models import LastValue, RidgeBaseline, SeasonalNaive
 
-    data = build_datasets(cfg, root / "data" / "raw")
-    _, y_train = data["train"]
-    X_test, y_test = data["test"]
-    mean, std = data["target_mean"], data["target_std"]
+    # Evaluate the exact saved preprocessing artifacts paired with the trained models.
+    with np.load(root / "outputs" / "prepared_sequences.npz") as arrays:
+        X_train, y_train = arrays["X_train"], arrays["y_train"]
+        X_test, y_test = arrays["X_test"], arrays["y_test"]
+    with np.load(root / "outputs" / "scaler_parameters.npz") as scalers:
+        mean, std = scalers["target_mean"].item(), scalers["target_scale"].item()
 
     rows = []
     for model in (
@@ -93,32 +94,25 @@ def evaluate_final_on_test(root="."):
         LastValue(cfg["forecast"]["horizon_length"]),
         RidgeBaseline(cfg["baselines"]["ridge_alpha"], cfg["baselines"]["ridge_train_subsample"]),
     ):
-        model.fit(data["train"][0], y_train)
+        model.fit(X_train, y_train)
         predictions = model.predict(X_test)
         metrics, worst = forecast_metrics(y_test, predictions, mean, std)
         rows.append({"model": model.name, **metrics})
-        if model is not None:
-            pass
 
     import tensorflow as tf
     seed_predictions = []
     seed_metrics = []
     model_dir = root / "models"
-    for seed in (42, 43, 44):
-        model_path = model_dir / f"final_seed{seed}.keras"
-        if not model_path.exists():
-            model_path = root / "experiments" / "phase4" / f"final_seed{seed}.keras"
-        if not model_path.exists():
-            continue
-        model = tf.keras.models.load_model(model_path)
+    from src.predict import FINAL_SEEDS, resolve_model_paths
+    paths = resolve_model_paths(root)
+    for seed, model_path in zip(FINAL_SEEDS, paths):
+        model = tf.keras.models.load_model(model_path, compile=False)
         prediction = model.predict(X_test, batch_size=256, verbose=0)
         seed_predictions.append(prediction)
         metrics, _ = forecast_metrics(y_test, prediction, mean, std)
         seed_metrics.append(metrics)
         rows.append({"model": f"Final LSTM seed {seed}", **metrics})
 
-    if not seed_predictions:
-        raise FileNotFoundError("No final seed .keras models found in models/ or experiments/phase4/.")
 
     ensemble = np.mean(seed_predictions, axis=0)
     ensemble_metrics, worst = forecast_metrics(y_test, ensemble, mean, std)
@@ -139,22 +133,22 @@ def evaluate_final_on_test(root="."):
         test_summary[f"{metric}_mean"] = float(values.mean())
         test_summary[f"{metric}_std"] = float(values.std(ddof=1)) if len(values) > 1 else 0.0
 
-    model_dir = root / "models"
-    model_dir.mkdir(parents=True, exist_ok=True)
     model_manifest = []
-    for seed, prediction in zip((42, 43, 44), seed_predictions):
-        source = root / "experiments" / "phase4" / f"final_seed{seed}.keras"
-        destination = model_dir / f"final_seed{seed}.keras"
-        if source.exists() and source.resolve() != destination.resolve():
-            import shutil
-            shutil.copy2(source, destination)
-        if destination.exists():
-            model_manifest.append({
-                "seed": seed,
-                "path": str(destination.relative_to(root)).replace("\\", "/"),
-                "size_bytes": destination.stat().st_size,
-            })
+    for seed, path in zip(FINAL_SEEDS, paths):
+        model_manifest.append({"seed": seed, "path": path.relative_to(root).as_posix(),
+                               "size_bytes": path.stat().st_size})
 
+    raw_kwh = to_kwh(ensemble, mean, std)
+    clipped_kwh = np.maximum(raw_kwh, 0.0)
+    actual_kwh = to_kwh(y_test, mean, std)
+    deployment_postprocessing = {
+        "protocol": "Frozen ensemble averaged in scaled space, inverse-scaled, then floored at zero; not used for model selection.",
+        "negative_steps_clipped": int(np.sum(raw_kwh < 0)),
+        "total_steps": int(raw_kwh.size),
+        "MAE": mae(actual_kwh, clipped_kwh),
+        "RMSE": rmse(actual_kwh, clipped_kwh),
+        "R2": r2(actual_kwh, clipped_kwh),
+    }
     with (output / "test_results.json").open("w", encoding="utf-8") as f:
         json.dump(
             {
@@ -163,7 +157,8 @@ def evaluate_final_on_test(root="."):
                 "worst_20_windows": worst,
                 "test_summary": test_summary,
                 "model_manifest": model_manifest,
-                "evaluation_protocol": "Held-out test set; 53 non-overlapping 96-step windows; metrics in original kWh.",
+                "deployment_postprocessing": deployment_postprocessing,
+                "evaluation_protocol": "Held-out test set; 53 non-overlapping 96-step target blocks; metrics in original kWh.",
                 "proposed_error_fix": "Add a 168-hour or multi-scale seasonal context path and explicitly train/test on unusual peak transitions.",
             },
             f,

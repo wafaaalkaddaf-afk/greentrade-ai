@@ -21,5 +21,7 @@
       "path": "models/final_seed44.keras",
       "size_bytes": 1035267
     }
-  ]
+  ],
+  "benchmark_scope": "Historical Windows CPU run; model count was not recorded. Do not interpret this as the new ensemble latency.",
+  "new_ensemble_latency": "Not benchmarked in TensorFlow in the review environment. The app reports prediction-only latency per invocation."
 }

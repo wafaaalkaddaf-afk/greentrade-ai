@@ -68,11 +68,14 @@ def render():
         for note in result["notes"]:
             st.warning(note)
         out=pd.DataFrame({"date":result["timestamps"],"forecast_kWh":result["forecast_kWh"]})
+        for k in ("empirical_lower_kWh", "empirical_upper_kWh"):
+            if k in result:
+                out[k] = result[k]
         a,b,c=st.columns(3)
         a.metric("Forecast energy",f"{result['total_kWh']:.2f} kWh")
         b.metric("Peak interval average",f"{result['peak_average_kW']:.2f} kW")
         c.metric("Forecast intervals",f"{len(out)} × {result['interval_minutes']} min")
-        st.line_chart(out,x="date",y="forecast_kWh")
+        st.line_chart(out,x="date",y=[c for c in out.columns if c != "date"])
         st.dataframe(out,hide_index=True)
         st.download_button("Download forecast",out.to_csv(index=False),"general_forecast.csv","text/csv")
-        st.caption("Point forecast only; no calibrated uncertainty band or actual future error is available.")
+        st.caption(result["confidence"])

@@ -1,0 +1,166 @@
+{
+  "source": {
+    "UCI": "https://archive.ics.uci.edu/dataset/851/steel+industry+energy+consumption",
+    "KIT": "https://doi.org/10.5445/IR/1000098027",
+    "kit_csv_sha256": "d0be6d21cf1d770dca4e24b824249c7473f6714e1acf074e0be6e4dcb8555a9e"
+  },
+  "site_split": {
+    "train": [
+      "UN_1",
+      "UN_10",
+      "UN_11",
+      "UN_16",
+      "UN_17",
+      "UN_18",
+      "UN_19",
+      "UN_20",
+      "UN_21",
+      "UN_23",
+      "UN_24",
+      "UN_25",
+      "UN_28",
+      "UN_4",
+      "UN_6",
+      "UN_7",
+      "UN_8"
+    ],
+    "val": [
+      "UN_12",
+      "UN_13",
+      "UN_15",
+      "UN_22",
+      "UN_27"
+    ],
+    "test": [
+      "UN_14",
+      "UN_2",
+      "UN_26",
+      "UN_3",
+      "UN_5",
+      "UN_9"
+    ]
+  },
+  "original_uci_split": "original chronological 70/15/15; training stride subsampled to four",
+  "company_train": "first 85% valid chronology; final 15% held out",
+  "external_eval": "six whole German companies held out, no shared company IDs with training",
+  "train_windows": 61223,
+  "train_sites": 18,
+  "validation_sites": 6,
+  "selection_metric": "macro per-site WAPE over UCI validation and five unseen German validation sites",
+  "chosen_model": "mlp",
+  "epoch": 17,
+  "blend": 0.5,
+  "validation_macro_wape_pct": 38.42948362640751,
+  "validation_yesterday_macro_wape_pct": 45.7830065080882,
+  "selection_frozen_before_test": true,
+  "test_evaluation": [
+    {
+      "evaluation": "external_unseen",
+      "model": "last_value",
+      "sites": 6,
+      "windows": 2996,
+      "macro_wape_pct": 58.874280154122125,
+      "macro_mae_kWh": 32.07772521678154,
+      "macro_rmse_kWh": 51.87269152881564
+    },
+    {
+      "evaluation": "external_unseen",
+      "model": "shared_general",
+      "sites": 6,
+      "windows": 2996,
+      "macro_wape_pct": 41.89943819969447,
+      "macro_mae_kWh": 19.18823549647849,
+      "macro_rmse_kWh": 32.56420313784624
+    },
+    {
+      "evaluation": "external_unseen",
+      "model": "yesterday",
+      "sites": 6,
+      "windows": 2996,
+      "macro_wape_pct": 41.953186235755105,
+      "macro_mae_kWh": 22.77002776367642,
+      "macro_rmse_kWh": 41.65487772689556
+    },
+    {
+      "evaluation": "UCI_heldout",
+      "model": "last_value",
+      "sites": 1,
+      "windows": 53,
+      "macro_wape_pct": 86.10343371995282,
+      "macro_mae_kWh": 21.381738376692407,
+      "macro_rmse_kWh": 37.65381665843787
+    },
+    {
+      "evaluation": "UCI_heldout",
+      "model": "shared_general",
+      "sites": 1,
+      "windows": 53,
+      "macro_wape_pct": 51.06994709952848,
+      "macro_mae_kWh": 12.682005822731751,
+      "macro_rmse_kWh": 22.573274356778207
+    },
+    {
+      "evaluation": "UCI_heldout",
+      "model": "yesterday",
+      "sites": 1,
+      "windows": 53,
+      "macro_wape_pct": 59.620647727548516,
+      "macro_mae_kWh": 14.805368804519281,
+      "macro_rmse_kWh": 27.176274272296112
+    },
+    {
+      "evaluation": "external_validation",
+      "model": "last_value",
+      "sites": 5,
+      "windows": 2160,
+      "macro_wape_pct": 63.33045921555354,
+      "macro_mae_kWh": 11.953155040364988,
+      "macro_rmse_kWh": 18.52604800314845
+    },
+    {
+      "evaluation": "external_validation",
+      "model": "shared_general",
+      "sites": 5,
+      "windows": 2160,
+      "macro_wape_pct": 35.471768331067366,
+      "macro_mae_kWh": 7.192736777307125,
+      "macro_rmse_kWh": 11.31738733980452
+    },
+    {
+      "evaluation": "external_validation",
+      "model": "yesterday",
+      "sites": 5,
+      "windows": 2160,
+      "macro_wape_pct": 42.037261415411685,
+      "macro_mae_kWh": 8.319484000983108,
+      "macro_rmse_kWh": 14.368814174217254
+    },
+    {
+      "evaluation": "external_seen_future",
+      "model": "last_value",
+      "sites": 17,
+      "windows": 1197,
+      "macro_wape_pct": 76.13289793045085,
+      "macro_mae_kWh": 35.170339043306356,
+      "macro_rmse_kWh": 55.807641058354164
+    },
+    {
+      "evaluation": "external_seen_future",
+      "model": "shared_general",
+      "sites": 17,
+      "windows": 1197,
+      "macro_wape_pct": 42.39447032842571,
+      "macro_mae_kWh": 20.74528740517481,
+      "macro_rmse_kWh": 34.418755161506986
+    },
+    {
+      "evaluation": "external_seen_future",
+      "model": "yesterday",
+      "sites": 17,
+      "windows": 1197,
+      "macro_wape_pct": 49.18408317052314,
+      "macro_mae_kWh": 24.938083343335112,
+      "macro_rmse_kWh": 44.546961252211254
+    }
+  ]
+}

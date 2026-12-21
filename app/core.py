@@ -531,8 +531,7 @@ def comparison_table() -> pd.DataFrame:
     # One row per recurrent model: its Adam run, which is the run the phase-3
     # comparison was made on (seed 42, 64 units, dropout 0.2, lr 0.001).
     recurrent = phase3[(phase3["model"].isin(RECURRENT_MODELS)) & (phase3["optimizer"] == "adam")]
-    if "artifact_status" in recurrent.columns:
-        recurrent = recurrent[recurrent["artifact_status"] == "matches_saved_artifact"]
+    recurrent = recurrent[recurrent["artifact_status"] == "matches_saved_artifact"]
     recurrent = recurrent.drop_duplicates(subset="model", keep="last")
     recurrent_rows = pd.DataFrame(
         {

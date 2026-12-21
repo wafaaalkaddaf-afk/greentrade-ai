@@ -4,8 +4,10 @@
 Framework: TensorFlow/Keras. Track: sequence forecasting (SimpleRNN, LSTM, GRU).
 
 
+**New: generalized forecasting across industrial companies.** A cross-site shared neural model is trained on the steel dataset and 17 German companies, with six external companies held out. It needs only timestamps and energy or mean power. See [generalization results and how to run](docs/generalization.md).
+
 **Status:** Data pipeline, baseline experiments, recurrent neural models,
-tuning, ablations, and multi-seed experiment logging are implemented.
+tuning, ablations, multi-seed experiment logging, and the seven-screen scenario dashboard are implemented.
 
 
 
@@ -42,7 +44,7 @@ before spending money.
 
 The full vision also covers carbon analysis and an export (CBAM) cost estimate
 for plants that sell to the European Union. **This course project builds the
-forecasting core**; the other modules are described as future work.
+forecasting core** and an illustrative business-scenario dashboard; the latter is a prototype, not a measured or verified business result.
 
 ```
  last 24 h of readings        neural network         next 24 h forecast
@@ -51,7 +53,7 @@ forecasting core**; the other modules are described as future work.
                                                        |
                                                        v
                                     peak hours, saving and solar scenarios,
-                                    cost and carbon estimates (future work)
+                                    cost and carbon scenario estimates
 ```
 
 ## 2. The problem
@@ -90,14 +92,12 @@ The system is a decision-support tool, **not** a legal certificate.
 | Module | Status in this project |
 |---|---|
 | Electricity forecasting (SimpleRNN, LSTM, GRU vs baselines) | **Implemented (core of the course)** |
-| Saving simulator (forecast x percentage x tariff entered by the user) | Planned for the demo if time allows |
-| Carbon analysis (CO2 intensity from the dataset's CO2 column) | Planned if time allows |
-| Renewable-energy simulator | Future work |
-| CBAM calculator and final report generator | Future work (the dataset has no production tonnage, fuel or CN-code data) |
+| Saving simulator | Implemented: time-of-use load-shifting scenarios with energy and peak constraints |
+| Carbon analysis (CO2 intensity from the dataset's CO2 column) | Implemented: same-timestamp unique training-input ratio |
+| Renewable-energy simulator | Implemented: illustrative PV what-if |
+| Carbon valuation calculator and downloadable reports | Implemented as an illustrative electricity-only scenario, not a CBAM obligation |
 
-Note: for iron and steel, CBAM counts direct emissions only, so electricity
-forecasting supports cost, peak planning and the plant's overall footprint
-rather than entering the CBAM charge directly.
+Note: tariff and carbon-price assumptions are illustrative and not independently verified; the dashboard is not a compliance calculator.
 
 ## 5. Task definition
 
@@ -158,7 +158,7 @@ python data/download_data.py
 2. **Features:** 6 historical numeric channels (`Usage_kWh` plus five electrical/CO2 measurements) and 5 deterministic time features (`hour_sin`, `hour_cos`, `dow_sin`, `dow_cos`, `is_weekend`), so the final model input has `F = 11`. `Load_Type` is excluded because it is derived from load and is not known for future timestamps.
 3. **Chronological split:** first 70% of the year for training, next 15% for validation, last 15% for test. Nothing is shuffled, so the model is never tested on data from before its training period.
 4. **Scaling:** numeric scalers are fitted on the **training split only** and then applied to validation and test. The historical `Usage_kWh` input channel and target share the same target scaler.
-5. **Windowing:** each sample is 96 past steps (input) and the next 96 values of `Usage_kWh` (target). Training windows slide by 1 step; validation and test windows do not overlap.
+5. **Windowing:** each sample is 96 past steps (input) and the next 96 values of `Usage_kWh` (target). Training windows slide by 1 step; validation and test target blocks do not overlap (adjacent complete input-target pairs can overlap).
 6. **Baselines** (`src/models.py`): simple models every neural network must beat:
    - *Seasonal naive*: tomorrow = today (repeat the last 24 h).
    - *Last value*: repeat the last reading for the next 24 h.
@@ -227,26 +227,33 @@ python -m src.run_experiments --author "YOUR NAME" --stage final
 
 `src.train_neural` saves each completed model, metrics, training history, and
 learning curve under `outputs/neural/`. It reuses completed runs with matching
-settings on later invocations. Add `--force` to train again, for example:
+settings on later invocations. After an intentional retraining, use `python scripts/sync_phase3_artifacts.py --author "YOUR NAME" --date YYYY-MM-DD` to append changed artifact results without discarding historical runs. Add `--force` to train again, for example:
 
 ```bash
 python -m src.train_neural --model all --force
 ```
 
-Evaluate the held-out test set only after model selection:
+Evaluate the frozen models on the held-out test set using the packaged arrays (no raw CSV required for this step):
 
 ```bash
 python -m src.evaluate
 ```
 
-Run a raw-CSV 96-row forecast, start the full multi-screen dashboard, or launch
-the single-page forecast demo:
+Run a raw-CSV 96-row forecast or start the live demo:
 
 ```bash
-python -m src.predict --csv data/raw/Steel_industry_data.csv --json
+python -m src.predict --csv data/demo_window.csv --json
 python -m streamlit run app/dashboard.py
-python -m streamlit run app/app.py
 ```
+
+The full dashboard has Overview, Energy Forecast, Energy Saving Simulator, Carbon Analysis, Reports, Renewable Energy, CBAM Calculator, and General Forecast screens. Its business scenarios always use the bundled representative test window; uploaded data is forecast separately.
+
+- **Public browser-only forecast demo:** [GreenTrade AI](https://greentrade-ai-forecast.dependableraspberry64.chatgpt.site). No installation is needed. It offers a cross-site general neural model and the original three-seed LSTM in JavaScript. The public demo is the compact forecasting app, **not** the eight-screen Streamlit dashboard.
+- **Compact Python forecast app (general or specialized):** `python -m streamlit run app/app.py`
+- **Browser demo offline source:** `python -m http.server 8000 --directory web_demo`, then open `http://localhost:8000`.
+- **Dashboard documentation and validation:** [docs/dashboard.md](docs/dashboard.md).
+
+The included demo CSV reconstructs the first saved training input window (not the original raw CSV); it contains 96 conventional timestamps and all required numeric measurements. Upload it in Streamlit or use the command above. For other CSVs, use `--timestamps auto|uci|normal` if needed. The default model is the three-seed ensemble; `--model path/to/file.keras` explicitly requests a single model.
 
 The held-out test report, final model files, worst-window analysis, technical
 report, and slides are included:
@@ -261,7 +268,7 @@ report, and slides are included:
 ## 10. Results
 
 Validation results of the baselines (the test set is used once, at the end).
-Reproduced values are saved in `experiments/baseline_results_reproduced.csv`. The older `baseline_results.csv` contains recovered historical results and should not be mixed with the reproduced run:
+Reproduced values are saved in `experiments/baseline_results_reproduced.csv`.
 
 | Model | Reproduced Val MAE (kWh) | Reproduced Val RMSE (kWh) | Reproduced Val R2 |
 |---|---:|---:|---:|
@@ -284,7 +291,7 @@ Final held-out test results:
 | Three-seed mean ± std | 11.4080 ± 0.3853 | 18.2886 ± 0.5487 | 0.6602 ± 0.0205 |
 | Final LSTM ensemble | **11.2207** | **18.1097** | **0.6671** |
 
-The ensemble improves test MAE by 21.15% over Ridge and 24.22% over seasonal naive.
+The unclipped ensemble improves test MAE by 21.15% over Ridge and 24.21% over seasonal naive. The app and CLI now serve this three-seed ensemble; negative forecasts are floored at zero. On the frozen held-out predictions, 3/5,088 values were floored (MAE 11.2200, RMSE 18.1096, R² 0.6671). This serving rule is reported separately, with raw research metrics preserved. The historical combined LSTM configuration (128 units, lr=0.003) was frozen before evaluation; the best individual validation trial was 128 units, lr=0.001 (MAE 9.2886 vs combined 9.8975). No model was reselected after inspecting test results.
 Full machine-readable metrics are in `experiments/test_results.json`; the 20 worst
 windows are listed in `experiments/test_worst_20.csv`.
 
@@ -323,12 +330,58 @@ windows are listed in `experiments/test_worst_20.csv`.
 
 AI coding assistance was used as an engineering aid to inspect the repository,
 refactor inference and report-generation scripts, add regression tests, and
-format documentation. Every architecture choice, training run, evaluation
-check, and reported metric was reviewed, executed, and verified by the team
-members.
+format documentation. Historical training results were supplied by the team. The corrected release includes an AI-assisted independent saved-weight audit and code/documentation changes; the full TensorFlow training and live Streamlit test should still be run in the team environment.
 
 ## 15. References
 
 1. V E, S., Shin, C., & Cho, Y. (2021). Steel Industry Energy Consumption. UCI ML Repository. https://doi.org/10.24432/C52G8C
 2. Sathishkumar V E, Shin C., Cho Y. (2021). Efficient energy consumption prediction model for a data analytic-enabled industry building in a smart city. *Building Research & Information*, 49(1), 127-143.
 3. European Commission, Carbon Border Adjustment Mechanism: https://taxation-customs.ec.europa.eu/carbon-border-adjustment-mechanism_en
+
+## Release validation
+
+See `REVIEW_AND_FIXES.md` for the audit, preserved historical results, and verification limits.
+
+## Final discussion release (rubric-aligned)
+
+**Report:** `report/technical_report.pdf` (10 content pages + references), editable DOCX alongside it. Use `report/slides.pptx` and `report/DISCUSSION_GUIDE.md` for the 10-minute pitch. See `docs/SUBMISSION_CHECKLIST.md` for rubric evidence and account-specific remaining items.
+
+### Fast reproducibility command — no training
+
+From a fresh extracted copy or a fresh clone of the **reviewed final commit**, with Python 3.12:
+
+```bash
+python -m pip install -r requirements-ci.txt
+python -m scripts.verify_generalization
+python -m scripts.verify_dashboard
+node scripts/verify_browser_engine.mjs
+python -m unittest discover -s tests -p test_generalization.py -v
+python -m unittest discover -s tests -p test_dashboard_core.py -v
+```
+
+This independently reproduces the 90 frozen generalization result rows and the steel ensemble test forecast with exported weights. Full TensorFlow reproduction is `python -m src.evaluate` after installing `requirements.txt`; no neural-model retraining is needed. GitHub Actions is configured in `.github/workflows/ci.yml`; confirm actual hosted runs after push. The lightweight review ran on already available dependencies (see verification report); clean dependency installation and the TensorFlow/Streamlit tests still need a fresh user/CI environment.
+
+### Live demo (held-out inputs)
+
+```bash
+python -m http.server 8000 --directory web_demo
+```
+
+Open http://localhost:8000 and upload `data/heldout_demo/unseen_input.csv` (UN_9, first test window). Column names: timestamp, energy_kWh; unit kWh; interval-end timestamps. Click Generate forecast, then export the results. The expected forecast total is 1294.29 kWh; measured future total is 1165.33. The model's window MAE is 1.97 vs 1.62 kWh for yesterday; this first window is not cherry-picked to favor the model. Upload `failure_input.csv` (UN_3, window 32) for a large failure (model MAE 8.79 vs 1.02 for yesterday); compare using the corresponding actual CSV. Never upload the future actual CSV as model input. Run the real CLI cases with `python -m scripts.demo_heldout --case unseen` and `python -m scripts.demo_heldout --case failure`. The browser prediction engine was independently checked against the Python outputs for both cases. The Python app also supports a validation-residual diagnostic band and seed dispersion; neither is a calibrated confidence interval. Both sites were entirely excluded from training and validation. The historical `data/demo_window.csv` is a training example and must not be presented as an unseen input.
+
+### Optimization and experiment inventory
+
+The shared predictor caches immutable weights by file path, modification time and size. This eliminates repeated compressed NPZ reads; changed artifacts invalidate the cache. `python -m scripts.verify_generalization --benchmark` reproduces timing measurements (machine-dependent). On the local Linux review run, median single-window inference fell from 1.034 to 0.299 ms (3.46×), with exactly equal forecasts. The 74,194-byte NPZ is unchanged. This benchmark excludes CSV parsing and UI and is not the LSTM ensemble latency.
+
+`experiments/experiment_inventory.csv` indexes historical and shared-model comparisons without modifying their original logs. Missing historical metrics/dates/times are explicitly left blank.
+
+### Final submission (repository owner)
+
+Do not overwrite teammates' contribution history. Put these changes on a new branch, review and merge via pull request, check CI and use the existing remote repository. After the full check, tag the actual reviewed final commit and push the tag:
+
+```bash
+git tag v1.0
+git push origin v1.0
+```
+
+Only run the tag commands after merging and confirming with the team. Record and upload the demo video to Canvas using your university account if required; a video is deliberately not included in this release.

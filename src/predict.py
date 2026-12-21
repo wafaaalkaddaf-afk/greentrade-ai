@@ -5,13 +5,12 @@ import argparse
 import json
 import time
 from pathlib import Path
-from typing import Iterable
 
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
-from src.data import NUMERIC_HISTORY, CALENDAR_FEATURES, engineer_features, load_and_validate
+from src.data import NUMERIC_HISTORY, CALENDAR_FEATURES, engineer_features
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,53 +37,43 @@ def _load_scalers(root: Path) -> tuple[StandardScaler, StandardScaler]:
     return target_scaler, other_scaler
 
 
-def normalize_inference_rows(
-    frame: pd.DataFrame,
-    timestamps_adjusted: bool | None = None,
-) -> pd.DataFrame:
-    """Validate meter readings and normalize raw UCI midnight timestamps."""
+FINAL_SEEDS = (42, 43, 44)
+
+
+def normalize_inference_rows(frame: pd.DataFrame, timestamps_adjusted: bool | None = None) -> pd.DataFrame:
+    """Validate measurements and normalize either conventional or raw UCI timestamps.
+
+    In auto mode, prefer the interpretation that preserves an already consecutive
+    input sequence. Explicitly pass False for known raw UCI or True for corrected
+    timestamps when an unordered file is ambiguous.
+    """
     required = {"date", *NUMERIC_HISTORY}
     missing = sorted(required.difference(frame.columns))
     if missing:
         raise ValueError(f"Missing inference columns: {missing}")
-
     frame = frame.copy()
     if timestamps_adjusted is None and frame.attrs.get("timestamps_adjusted"):
         timestamps_adjusted = True
     if not pd.api.types.is_datetime64_any_dtype(frame["date"]):
-        frame["date"] = pd.to_datetime(
-            frame["date"], format="mixed", dayfirst=True, errors="coerce"
-        )
+        frame["date"] = pd.to_datetime(frame["date"], format="mixed", dayfirst=True, errors="coerce")
     if frame["date"].isna().any():
         raise ValueError("Unparseable timestamps found.")
     if frame["date"].dt.tz is not None:
         raise ValueError("Use local timezone-naive 15-minute meter timestamps.")
-
-    for column in NUMERIC_HISTORY:
-        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    for col in NUMERIC_HISTORY:
+        frame[col] = pd.to_numeric(frame[col], errors="coerce")
     if not np.isfinite(frame[NUMERIC_HISTORY].to_numpy(dtype=float)).all():
         raise ValueError("Missing, non-numeric or non-finite meter readings found.")
 
-    def is_consecutive(dates: pd.Series) -> bool:
-        return not dates.duplicated().any() and (
-            dates.diff().dropna() == pd.Timedelta(minutes=15)
-        ).all()
+    def consecutive(dates):
+        return not dates.duplicated().any() and (dates.diff().dropna() == pd.Timedelta(minutes=15)).all()
 
     original = frame["date"]
     shifted = original.copy()
-    midnight = (
-        (original.dt.hour == 0)
-        & (original.dt.minute == 0)
-        & (original.dt.second == 0)
-    )
+    midnight = (original.dt.hour == 0) & (original.dt.minute == 0) & (original.dt.second == 0)
     if "NSM" in frame:
         nsm = pd.to_numeric(frame["NSM"], errors="coerce")
-        expected_nsm = (
-            original.dt.hour * 3600
-            + original.dt.minute * 60
-            + original.dt.second
-        )
-        if not nsm.eq(expected_nsm).all():
+        if not nsm.eq(original.dt.hour * 3600 + original.dt.minute * 60 + original.dt.second).all():
             raise ValueError("NSM does not agree with the time of day.")
     shifted.loc[midnight] += pd.Timedelta(days=1)
 
@@ -92,144 +81,113 @@ def normalize_inference_rows(
         dates = original
     elif timestamps_adjusted is False:
         dates = shifted
-    elif is_consecutive(original):
+    elif consecutive(original):
         dates = original
-    elif is_consecutive(shifted):
+    elif consecutive(shifted):
         dates = shifted
-    elif is_consecutive(original.sort_values()):
+    elif consecutive(original.sort_values()):
         dates = original
-    elif is_consecutive(shifted.sort_values()):
+    elif consecutive(shifted.sort_values()):
         dates = shifted
     else:
         raise ValueError("Inference rows must be exactly 15 minutes apart.")
-
     frame["date"] = dates
     frame = frame.sort_values("date").reset_index(drop=True)
-    if not is_consecutive(frame["date"]):
-        raise ValueError(
-            "Inference rows must be exactly 15 minutes apart, with no duplicates."
-        )
+    if not consecutive(frame["date"]):
+        raise ValueError("Inference rows must be exactly 15 minutes apart, with no duplicates.")
     frame.attrs["timestamps_adjusted"] = True
     return frame
 
 
-def preprocess_raw_rows(
-    frame: pd.DataFrame,
-    root: Path = ROOT,
-    timestamps_adjusted: bool | None = None,
-) -> np.ndarray:
-    """Transform 96 raw rows using the same feature engineering and saved scalers."""
-    expected = 96
-    if len(frame) != expected:
-        raise ValueError(f"Inference requires exactly {expected} raw rows; found {len(frame)}.")
-
-    required = {"date", "NSM", *NUMERIC_HISTORY}
-    missing = sorted(required.difference(frame.columns))
-    if missing:
-        raise ValueError(f"Missing inference columns: {missing}")
-
-    if timestamps_adjusted is None:
-        timestamps_adjusted = bool(frame.attrs.get("timestamps_adjusted", False))
-
-    frame = frame.copy()
-    already_datetime = pd.api.types.is_datetime64_any_dtype(frame["date"])
-    if not already_datetime:
-        frame["date"] = pd.to_datetime(frame["date"], dayfirst=True, errors="coerce")
-    if frame["date"].isna().any():
-        raise ValueError("Unparseable timestamps found.")
-
-    if not timestamps_adjusted:
-        # Only shift NSM == 0 when dates are still in raw UCI order (not already 15-min monotonic).
-        raw_intervals = frame["date"].diff().dropna()
-        already_ordered_15m = already_datetime and len(raw_intervals) > 0 and (
-            raw_intervals == pd.Timedelta(minutes=15)
-        ).all()
-        if not already_ordered_15m:
-            midnight = pd.to_numeric(frame["NSM"], errors="coerce").eq(0)
-            frame.loc[midnight, "date"] = frame.loc[midnight, "date"] + pd.Timedelta(days=1)
-
-    frame = frame.sort_values("date").reset_index(drop=True)
-    intervals = frame["date"].diff().dropna()
-    if len(intervals) and not (intervals == pd.Timedelta(minutes=15)).all():
-        raise ValueError("Inference rows must be exactly 15 minutes apart.")
-
+def preprocess_raw_rows(frame: pd.DataFrame, root: Path = ROOT,
+                        timestamps_adjusted: bool | None = None) -> np.ndarray:
+    """Transform exactly 96 rows with the training feature order and saved scalers."""
+    if len(frame) != 96:
+        raise ValueError(f"Inference requires exactly 96 raw rows; found {len(frame)}.")
+    frame = normalize_inference_rows(frame, timestamps_adjusted)
     target_scaler, other_scaler = _load_scalers(root)
-    engineered = engineer_features(frame.copy())
+    engineered = engineer_features(frame)
     numeric = engineered[NUMERIC_HISTORY].to_numpy(dtype=np.float64)
     calendar = engineered[CALENDAR_FEATURES].to_numpy(dtype=np.float64)
-
     numeric_scaled = np.empty_like(numeric, dtype=np.float32)
     numeric_scaled[:, :1] = target_scaler.transform(numeric[:, :1])
     numeric_scaled[:, 1:] = other_scaler.transform(numeric[:, 1:])
     return np.concatenate([numeric_scaled, calendar], axis=1)[None, ...].astype(np.float32)
 
 
-def predict_sequence(
-    raw_rows: pd.DataFrame,
-    model_path: str | Path | None = None,
-    root: Path = ROOT,
-    timestamps_adjusted: bool | None = None,
-) -> dict:
-    """Predict the next 96 kWh values and return the elapsed inference time."""
+def resolve_model_paths(root: Path = ROOT, model_path: str | Path | None = None) -> list[Path]:
+    """Require all three final seeds for the default ensemble; never silently drop a seed."""
+    if model_path is not None:
+        paths = [Path(model_path)]
+    else:
+        paths = []
+        for seed in FINAL_SEEDS:
+            path = root / "models" / f"final_seed{seed}.keras"
+            if not path.is_file():
+                path = root / "experiments" / "phase4" / f"final_seed{seed}.keras"
+            paths.append(path)
+    missing = [str(path) for path in paths if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing model artifacts: {missing}")
+    return paths
+
+
+def predict_sequence(raw_rows: pd.DataFrame, model_path: str | Path | None = None,
+                     root: Path = ROOT, timestamps_adjusted: bool | None = None) -> dict:
+    """Serve a nonnegative forecast from the frozen three-seed ensemble by default."""
     import tensorflow as tf
 
-    if model_path is not None:
-        model_path = Path(model_path)
-    else:
-        model_path = root / "models" / "final_seed42.keras"
-        if not model_path.exists():
-            model_path = root / "experiments" / "phase4" / "final_seed42.keras"
-    if not model_path.exists():
-        raise FileNotFoundError(
-            f"Final model not found. Train it with: python -m src.run_experiments --stage final"
-        )
-
-    X = preprocess_raw_rows(raw_rows, root, timestamps_adjusted=timestamps_adjusted)
-    model = tf.keras.models.load_model(model_path)
+    paths = resolve_model_paths(root, model_path)
+    X = preprocess_raw_rows(raw_rows, root, timestamps_adjusted)
+    models = [tf.keras.models.load_model(path, compile=False) for path in paths]
     with np.load(root / "outputs" / "scaler_parameters.npz") as scaler:
         mean = float(scaler["target_mean"].item())
         scale = float(scaler["target_scale"].item())
-
     start = time.perf_counter()
-    scaled = model.predict(X, verbose=0)
+    scaled = [np.asarray(model.predict(X, verbose=0)) for model in models]
+    if any(p.shape != (1, 96) or not np.isfinite(p).all() for p in scaled):
+        raise RuntimeError("Every model must return 96 finite forecast values.")
+    raw_forecast = np.mean(scaled, axis=0).reshape(-1) * scale + mean
+    forecast = np.maximum(raw_forecast, 0.0)
     elapsed_ms = (time.perf_counter() - start) * 1000.0
-    forecast = (scaled.reshape(-1) * scale + mean).astype(float).tolist()
-    if len(forecast) != 96:
-        raise RuntimeError(f"Model returned {len(forecast)} values; expected 96.")
+    disagreement = np.std(np.maximum(np.stack(scaled) * scale + mean, 0), axis=0).reshape(-1) if len(paths) > 1 else None
     return {
-        "forecast_kWh": forecast,
-        "peak_kWh": max(forecast),
+        "forecast_kWh": forecast.astype(float).tolist(),
+        "ensemble_disagreement_kWh": disagreement.astype(float).tolist() if disagreement is not None else None,
+        "peak_kWh": float(forecast.max()),
         "peak_step": int(np.argmax(forecast) + 1),
         "inference_time_ms": elapsed_ms,
-        "model": str(model_path),
-        "confidence": "No calibrated probabilistic confidence interval is available for this point forecast.",
+        "model": "Final LSTM ensemble (3 seeds)" if len(paths) == 3 else str(paths[0]),
+        "model_paths": [str(path) for path in paths],
+        "negative_steps_clipped": int(np.sum(raw_forecast < 0)),
+        "postprocessing": "Average seed forecasts, inverse-scale to kWh, then floor at zero.",
+        "confidence": "Seed disagreement measures variability across the ensemble (when available), not a calibrated prediction interval.",
     }
 
 
-def predict_csv(
-    csv_path: str | Path,
-    model_path: str | Path | None = None,
-    root: Path = ROOT,
-) -> dict:
-    frame = load_and_validate(csv_path, expected_rows=None)
+def predict_frame(frame: pd.DataFrame, model_path: str | Path | None = None,
+                  root: Path = ROOT, timestamps_adjusted: bool | None = None) -> dict:
+    """Normalize/sort all observations before taking the most recent 96 rows."""
     if len(frame) < 96:
-        raise ValueError("CSV must contain at least 96 consecutive raw observations.")
-    return predict_sequence(
-        frame.tail(96).reset_index(drop=True),
-        model_path=model_path,
-        root=root,
-        timestamps_adjusted=True,
-    )
+        raise ValueError("CSV must contain at least 96 consecutive observations.")
+    frame = normalize_inference_rows(frame, timestamps_adjusted)
+    return predict_sequence(frame.tail(96).reset_index(drop=True), model_path=model_path,
+                            root=root, timestamps_adjusted=True)
+
+
+def predict_csv(csv_path, model_path=None, root=ROOT, timestamps_adjusted=None):
+    return predict_frame(pd.read_csv(csv_path), model_path, root, timestamps_adjusted)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", required=True, help="CSV containing at least 96 raw observations")
     parser.add_argument("--model", default=None, help="Optional final .keras model")
+    parser.add_argument("--timestamps", choices=["auto", "uci", "normal"], default="auto", help="Timestamp interpretation")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     args = parser.parse_args()
 
-    result = predict_csv(args.csv, args.model)
+    result = predict_csv(args.csv, args.model, timestamps_adjusted={"auto": None, "uci": False, "normal": True}[args.timestamps])
     if args.json:
         print(json.dumps(result, indent=2))
     else:

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.predict import predict_sequence
+from src.predict import predict_frame
 
 
 st.set_page_config(
@@ -18,6 +18,15 @@ st.set_page_config(
     layout="wide",
 )
 st.title("GreenTrade AI")
+mode = st.radio("Forecast model", ["General (any compatible meter)", "Specialized steel LSTM"], horizontal=True)
+if mode.startswith("General"):
+    if __package__:
+        from .general_ui import render
+    else:
+        from general_ui import render
+    render()
+    st.stop()
+
 st.caption("Forecast the next 24 hours of steel-plant electricity use.")
 
 with st.sidebar:
@@ -27,7 +36,9 @@ with st.sidebar:
         "Upload CSV",
         type=["csv"],
     )
-    st.caption("Demo: upload a raw UCI Steel Industry CSV or a file containing the required 96 rows.")
+    st.caption("Upload raw UCI or conventional chronological meter readings.")
+    timestamp_mode = st.selectbox("Timestamp format", ["Auto-detect", "Raw UCI (midnight quirk)", "Normal timestamps"])
+    timestamp_mode = {"Auto-detect": None, "Raw UCI (midnight quirk)": False, "Normal timestamps": True}[timestamp_mode]
     if st.button("Show test failure example", icon=":material/troubleshoot:"):
         worst = pd.read_csv(ROOT / "experiments" / "test_worst_20.csv").iloc[0]
         st.warning(
@@ -44,10 +55,9 @@ else:
     if len(raw) < 96:
         st.error("The CSV must contain at least 96 rows.")
     else:
-        raw = raw.tail(96).reset_index(drop=True)
         if st.button("Generate 24-hour forecast", type="primary", icon=":material/analytics:"):
             try:
-                result = predict_sequence(raw)
+                result = predict_frame(raw, timestamps_adjusted=timestamp_mode)
             except Exception as exc:
                 st.error(str(exc))
             else:
@@ -84,4 +94,7 @@ else:
                         x_label="15-minute step",
                         y_label="Forecast (kWh)",
                     )
+                st.caption(result["model"] + " • " + result["postprocessing"])
+                if result["negative_steps_clipped"]:
+                    st.caption(f"Floored {result['negative_steps_clipped']} negative forecast steps at zero.")
                 st.caption(result["confidence"])

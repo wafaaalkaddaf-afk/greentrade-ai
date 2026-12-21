@@ -1,0 +1,53 @@
+{
+  "method": "Independent NumPy forward pass from serialized HDF5 model weights; no training or reselection.",
+  "phase3_validation": [
+    {
+      "artifact": "outputs/neural/gru_adam.keras",
+      "parameters": 21024,
+      "MAE": 11.312192916870117,
+      "RMSE": 17.837858200073242,
+      "R2": 0.663048505783081
+    },
+    {
+      "artifact": "outputs/neural/lstm_adam.keras",
+      "parameters": 25696,
+      "MAE": 10.38135051727295,
+      "RMSE": 17.09212303161621,
+      "R2": 0.6906329989433289
+    },
+    {
+      "artifact": "outputs/neural/lstm_sgd.keras",
+      "parameters": 25696,
+      "MAE": 21.102745056152344,
+      "RMSE": 25.723403930664062,
+      "R2": 0.2992892861366272
+    },
+    {
+      "artifact": "outputs/neural/lstm_sgd_momentum.keras",
+      "parameters": 25696,
+      "MAE": 15.079961776733398,
+      "RMSE": 22.103668212890625,
+      "R2": 0.48261886835098267
+    },
+    {
+      "artifact": "outputs/neural/simplernn_adam.keras",
+      "parameters": 11104,
+      "MAE": 12.001276969909668,
+      "RMSE": 18.166576385498047,
+      "R2": 0.6505154371261597
+    }
+  ],
+  "raw_ensemble_test": {
+    "MAE": 11.220732688903809,
+    "RMSE": 18.109739303588867,
+    "R2": 0.6670598983764648
+  },
+  "deployment_postprocessing": {
+    "protocol": "Frozen ensemble averaged in scaled space, inverse-scaled, then floored at zero; not used for model selection.",
+    "negative_steps_clipped": 3,
+    "total_steps": 5088,
+    "MAE": 11.220035552978516,
+    "RMSE": 18.10957908630371,
+    "R2": 0.6670658588409424
+  }
+}

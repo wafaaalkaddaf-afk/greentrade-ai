@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 from pathlib import Path
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -40,24 +42,40 @@ def features(past, first_future):
     return np.column_stack([np.log1p(norm), cal]).astype(np.float32), scale
 
 
-def model_predict(past, first_future, artifact=MODEL_PATH):
+@lru_cache(maxsize=4)
+def _load_weights(path, mtime_ns, size):
+    """Cache immutable frozen weights; a changed artifact invalidates the cache."""
+    with np.load(path, allow_pickle=False) as archive:
+        weights = {key: archive[key] for key in archive.files}
+    for value in weights.values():
+        value.setflags(write=False)
+    return weights
+
+
+def model_predict(past, first_future, artifact=MODEL_PATH, *, cache=True):
+    """Return a 96-step forecast, using cached weights for repeated calls."""
     past = np.asarray(past, dtype=np.float64)
     if past.ndim == 1:
         past = past[None, :]
     X, scale = features(past, first_future)
-    with np.load(artifact, allow_pickle=False) as m:
-        kind = str(m["kind"].item())
-        if kind == "mlp":
-            z = np.maximum(X @ m["w0"] + m["b0"], 0)
-            z = z @ m["w1"] + m["b1"]
-        elif kind == "ridge":
-            z = X @ m["w0"] + m["b0"]
-        else:
-            raise ValueError("Unknown generalization artifact.")
-        model = np.expm1(np.clip(z, 0, np.log1p(20))) * scale[:, None]
-        blend = float(m["blend"].item())
-        pred = blend * model + (1 - blend) * past
-    # An inactive meter has no evidence of its future scale; signal this to UI.
+    path = Path(artifact).resolve()
+    stat = path.stat()
+    if cache:
+        m = _load_weights(str(path), stat.st_mtime_ns, stat.st_size)
+    else:
+        with np.load(path, allow_pickle=False) as archive:
+            m = {key: archive[key] for key in archive.files}
+    kind = str(m["kind"].item())
+    if kind == "mlp":
+        z = np.maximum(X @ m["w0"] + m["b0"], 0)
+        z = z @ m["w1"] + m["b1"]
+    elif kind == "ridge":
+        z = X @ m["w0"] + m["b0"]
+    else:
+        raise ValueError("Unknown generalization artifact.")
+    model = np.expm1(np.clip(z, 0, np.log1p(20))) * scale[:, None]
+    blend = float(m["blend"].item())
+    pred = blend * model + (1 - blend) * past
     pred[past.max(axis=1) == 0] = 0
     return np.maximum(pred, 0)
 
@@ -149,10 +167,23 @@ def predict_general(frame, date_col="date", energy_col="Usage_kWh", unit="kWh",
         notes.append("All of the latest 24 hours were zero; the forecast is zero and future startup is unknown.")
     if minutes != 15:
         notes.append("The learned model was evaluated at 15-minute resolution; other cadences are converted, not independently trained.")
-    return {"timestamps": times, "forecast_kWh": future, "interval_minutes": step,
-            "total_kWh": float(future.sum()), "peak_average_kW": float(future.max() * 60 / step),
-            "rows_read": len(frame), "notes": notes,
-            "model": "Shared cross-company load-history model (holdout-validated)"}
+    result = {"timestamps": times, "forecast_kWh": future, "interval_minutes": step,
+              "total_kWh": float(future.sum()), "peak_average_kW": float(future.max() * 60 / step),
+              "rows_read": len(frame), "notes": notes,
+              "model": "Shared cross-company load-history model (holdout-validated)",
+              "confidence": "No calibrated probability or guaranteed prediction interval."}
+    band_path = Path(artifact).with_name("error_band.json")
+    if minutes == 15 and last.max() > 0 and band_path.is_file():
+        band = json.loads(band_path.read_text())
+        if band["artifact_sha256"] == hashlib.sha256(Path(artifact).read_bytes()).hexdigest():
+            _, scale = features(last.to_numpy(), [first])
+            radius = band["normalized_absolute_error"] * float(scale[0])
+            result["empirical_lower_kWh"] = np.maximum(future - radius, 0)
+            result["empirical_upper_kWh"] = future + radius
+            result["confidence"] = ("Empirical validation-error band; observed macro coverage "
+                f"{band['unseen_test_macro_coverage']:.1%} on the six unseen sites. "
+                "Not calibrated, not a probability or guarantee for a new site.")
+    return result
 
 
 def main():
@@ -169,10 +200,14 @@ def main():
     r = predict_general(pd.read_csv(args.csv), args.date_col, args.energy_col, args.unit,
                         args.timestamp_label, not args.monthfirst, args.uci_midnight)
     out = pd.DataFrame({"date": r["timestamps"], "forecast_kWh": r["forecast_kWh"]})
+    for k in ("empirical_lower_kWh", "empirical_upper_kWh"):
+        if k in r:
+            out[k] = r[k]
     if args.output:
         out.to_csv(args.output, index=False)
     print(out.to_string(index=False))
-    print(json.dumps({k:v for k,v in r.items() if k not in ("timestamps","forecast_kWh")}, indent=2))
+    print(json.dumps({k:v for k,v in r.items() if k not in ("timestamps","forecast_kWh",
+                      "empirical_lower_kWh","empirical_upper_kWh")}, indent=2))
 
 
 if __name__ == "__main__":
