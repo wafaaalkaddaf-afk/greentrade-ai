@@ -25,3 +25,14 @@ def test_best_settings_uses_lowest_validation_mae():
     best = best_settings(plan, rows)
     assert best["batch_size"] == 32
     assert best["learning_rate"] == plan["reference"]["learning_rate"]
+
+
+def test_frozen_selection_preserved_and_fresh_selection_uses_best_observed():
+    from src.run_experiments import final_settings, read_log
+    plan = load_plan()
+    rows = read_log()
+    # Existing final models have an already frozen historical configuration.
+    frozen = final_settings(plan, rows)
+    assert frozen["units"] == 128 and frozen["learning_rate"] == 0.003
+    fresh = final_settings(plan, [r for r in rows if r["study"] != "final"])
+    assert fresh["units"] == 128 and fresh["learning_rate"] == 0.001

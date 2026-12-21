@@ -1,0 +1,3 @@
+# Experiment inventory
+
+`experiment_inventory.csv` indexes the three baseline runs, eight Phase 3 records (historical and reconciliation records), 21 Phase 4 records, and the 19 cross-site candidate/epoch comparisons. It retains original column names and source-log attribution, and includes run ID, dates, authors, settings, metrics and times wherever recorded. Blank values mean unavailable or not applicable (e.g. historical runs lacking dates, or cross-site training times not separately recorded); never substitute invented values. Candidate epochs of one MLP training sequence are not 18 independent training runs.

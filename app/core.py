@@ -1,30 +1,14 @@
-"""Data and business logic for the GreenTrade dashboard.
+"""GreenTrade dashboard logic using the frozen three-seed ensemble.
 
-Every number the dashboard shows is computed here from files that are already
-committed in the repository:
-
-    outputs/prepared_sequences.npz          X/y for the train, validation and test splits
-    outputs/scaler_parameters.npz           target and feature scaler parameters
-    outputs/preprocessing_report.json       split sizes and the first timestamp (to date the windows)
-    experiments/phase4/final_seed42.keras   the forecaster shown on the demo screens
-    experiments/phase4/final_seed{43,44}.keras  the other two seeds of the same final configuration
-    experiments/phase3_experiment_log.csv   recurrent-model validation metrics
-    experiments/baseline_results_reproduced.csv  baseline validation metrics
-
-The only input from outside the repository is the KEPCO industrial tariff in
-section "Tariff", and its two sources are cited there.
-
-The business layer (emission factor, tariff, daily numbers, load-shift
-scenarios) follows notebooks/03_business_layer.ipynb, the notebook that ships
-with this project, and reproduces its printed numbers: 2,976.8 kWh,
-532,181 KRW, 1,258.7 kg CO2, 261.4 kW peak demand, and the same six-scenario
-table. `python app/core.py` re-prints them so the agreement can be checked.
-
-Nothing here imports Streamlit, so the logic can be tested on its own.
+The dashboard uses packaged test windows, training scaler parameters, and
+saved weights. Business calculations are illustrative scenarios, not actual
+bills, production guarantees or compliance estimates. No Streamlit dependency.
 """
+
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
@@ -45,6 +29,9 @@ REPORT_PATH = REPO_ROOT / "outputs" / "preprocessing_report.json"
 MODEL_DIR = REPO_ROOT / "experiments" / "phase4"
 PHASE3_LOG = REPO_ROOT / "experiments" / "phase3_experiment_log.csv"
 BASELINE_LOG = REPO_ROOT / "experiments" / "baseline_results_reproduced.csv"
+
+from src.data import NUMERIC_HISTORY
+from src.predict import normalize_inference_rows, preprocess_raw_rows
 
 SEED = 42
 SEEDS = (42, 43, 44)
@@ -138,7 +125,7 @@ def price_for(stamp) -> float:
     return TARIFF_KRW_PER_KWH[season_of(stamp)][tou_band(stamp)]
 
 
-def band_hours(stamp) -> list[int]:
+def band_hours(stamp) -> dict[str, list[int]]:
     """Clock hours of each band on the calendar day of `stamp`."""
     midnight = pd.Timestamp(stamp).normalize()
     out = {"off": [], "mid": [], "peak": []}
@@ -172,38 +159,50 @@ def load_sequences() -> dict:
 
 
 def load_forecaster(seed: int = SEED):
-    """Load one saved LSTM. The .keras file was written by Keras 3.15.1.
-
-    A newer Keras reads it directly. An older Keras cannot deserialise the saved
-    config, so the same three layers are rebuilt and the saved weights loaded
-    into them - the same fallback notebooks/03_business_layer.ipynb uses.
-    """
+    """Load one frozen seed, with a compatible-weights fallback."""
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
     import keras
 
     path = MODEL_DIR / f"final_seed{seed}.keras"
+    if not path.is_file():
+        raise FileNotFoundError(path)
     try:
         return keras.models.load_model(path, compile=False)
-    except Exception:                                  # noqa: BLE001 - any deserialisation failure
-        folder = tempfile.mkdtemp(prefix=f"greentrade_seed{seed}_")
-        with zipfile.ZipFile(path) as archive:
-            archive.extract("model.weights.h5", folder)
-        model = keras.Sequential(
-            [
+    except Exception:
+        with tempfile.TemporaryDirectory(prefix=f"greentrade_seed{seed}_") as folder:
+            with zipfile.ZipFile(path) as archive:
+                archive.extract("model.weights.h5", folder)
+            model = keras.Sequential([
                 keras.layers.Input(shape=(INPUT_STEPS, 11), name="input_window"),
                 keras.layers.LSTM(128, name="recurrent_layer"),
                 keras.layers.Dropout(0.2, name="dropout"),
                 keras.layers.Dense(HORIZON, name="forecast_output"),
-            ],
-            name="GreenTrade_lstm",
-        )
-        model.load_weights(os.path.join(folder, "model.weights.h5"))
-        return model
+            ], name="GreenTrade_lstm")
+            model.load_weights(os.path.join(folder, "model.weights.h5"))
+            return model
 
 
-def forecast_kwh(model, X: np.ndarray, target_mean: float, target_scale: float) -> np.ndarray:
-    """Forecast in kWh per 15 minutes (the model output is scaled)."""
-    return model.predict(X, verbose=0) * target_scale + target_mean
+def load_ensemble():
+    return {seed: load_forecaster(seed) for seed in SEEDS}
+
+
+def forecasts_by_seed(models, X, target_mean, target_scale):
+    """Return all three original kWh predictions, before clipping."""
+    if set(models) != set(SEEDS):
+        raise ValueError("All three frozen seeds (42, 43, 44) are required.")
+    out = {}
+    for seed in SEEDS:
+        pred = np.asarray(models[seed].predict(X, verbose=0))
+        if pred.shape != (len(X), HORIZON) or not np.isfinite(pred).all():
+            raise ValueError(f"Seed {seed} must return {HORIZON} finite values per window.")
+        out[seed] = pred * target_scale + target_mean
+    return out
+
+
+def forecast_kwh(models, X, target_mean, target_scale):
+    """Average all original forecasts, then floor at zero (serving rule)."""
+    raw = np.mean(list(forecasts_by_seed(models, X, target_mean, target_scale).values()), axis=0)
+    return np.maximum(raw, 0.0)
 
 
 def window_start_times(count: int, report: dict | None = None) -> list[pd.Timestamp]:
@@ -227,9 +226,11 @@ def day_stamps(start: pd.Timestamp) -> pd.DatetimeIndex:
     return pd.date_range(start, periods=HORIZON, freq=f"{INTERVAL_MINUTES}min")
 
 
-def build_forecast_bundle(model, data: dict) -> dict:
+def build_forecast_bundle(models, data: dict) -> dict:
     """Forecast every test window, date it, and choose the demo day."""
-    forecast = forecast_kwh(model, data["X_test"], data["target_mean"], data["target_scale"])
+    predictions = forecasts_by_seed(models, data["X_test"], data["target_mean"], data["target_scale"])
+    raw = np.mean(list(predictions.values()), axis=0)
+    forecast = np.maximum(raw, 0.0)
     actual = data["y_test_kwh"]
     error = np.abs(forecast - actual)
     starts = window_start_times(len(forecast))
@@ -239,10 +240,14 @@ def build_forecast_bundle(model, data: dict) -> dict:
     # the best day and not the worst, and a weekday because KEPCO weekend tariffs
     # differ (Sunday is off-peak all day).
     weekdays = [i for i, s in enumerate(starts) if s.weekday() < 5]
+    weekdays = weekdays or list(range(len(starts)))
     demo_index = sorted(weekdays, key=lambda i: per_window_mae[i])[len(weekdays) // 2]
 
     return {
         "forecast": forecast,
+        "raw_mae": float(np.abs(raw - actual).mean()),
+        "negative_steps_clipped": int((raw < 0).sum()),
+        "seed_metrics": seed_metrics(predictions, actual),
         "actual": actual,
         "error": error,
         "mae": float(error.mean()),
@@ -254,39 +259,38 @@ def build_forecast_bundle(model, data: dict) -> dict:
     }
 
 
-def three_seed_test_mae(model_loader=load_forecaster, data: dict | None = None) -> dict:
-    """Test MAE of the final configuration for each of its three seeds."""
-    data = data or load_sequences()
-    per_seed = {}
-    for seed in SEEDS:
-        model = model_loader(seed)
-        forecast = forecast_kwh(model, data["X_test"], data["target_mean"], data["target_scale"])
-        per_seed[seed] = float(np.abs(forecast - data["y_test_kwh"]).mean())
+def seed_metrics(predictions, actual):
+    per_seed = {seed: float(np.abs(p - actual).mean()) for seed, p in predictions.items()}
     values = np.array(list(per_seed.values()))
-    return {
-        "per_seed": per_seed,
-        "mean": float(values.mean()),
-        "std": float(values.std(ddof=1)),     # sample standard deviation over the three seeds
-    }
+    return {"per_seed": per_seed, "mean": float(values.mean()), "std": float(values.std(ddof=1))}
+
+
+def three_seed_test_mae(model_loader=load_forecaster, data: dict | None = None) -> dict:
+    """Original seed metrics, without the deployment floor."""
+    data = data or load_sequences()
+    models = {seed: model_loader(seed) for seed in SEEDS}
+    predictions = forecasts_by_seed(models, data["X_test"], data["target_mean"], data["target_scale"])
+    return seed_metrics(predictions, data["y_test_kwh"])
 
 
 def emission_factor(data: dict | None = None) -> dict:
-    """kg CO2 per kWh implied by the dataset's own CO2(tCO2) column.
+    """Compute the dataset ratio on identical unique training-input timestamps.
 
-    The training windows overlap (stride 1), so both sums are about 96 times the
-    yearly totals; the ratio is unchanged because numerator and denominator grow
-    together.
+    The windows have stride 1; keep the first window and the final observation
+    from each successive window. The last 96 target-only rows lack matched CO2
+    in the inputs, so are excluded from both sums.
     """
     data = data or load_sequences()
-    co2_t = data["X_train"][..., CO2_CHANNEL] * data["other_scale"][CO2_OTHER_INDEX] + data["other_mean"][CO2_OTHER_INDEX]
-    kwh = data["y_train_kwh"]
+    X = data["X_train"]
+    unique = np.concatenate([X[0], X[1:, -1, :]], axis=0)
+    co2_t = unique[:, CO2_CHANNEL].astype(float) * data["other_scale"][CO2_OTHER_INDEX] + data["other_mean"][CO2_OTHER_INDEX]
+    kwh = unique[:, 0].astype(float) * data["target_scale"] + data["target_mean"]
     total_tco2 = float(co2_t.sum())
     total_kwh = float(kwh.sum())
-    return {
-        "kg_per_kwh": total_tco2 * 1000.0 / total_kwh,
-        "total_tco2": total_tco2,
-        "total_kwh": total_kwh,
-    }
+    if total_kwh <= 0 or not np.isfinite([total_kwh, total_tco2]).all() or total_tco2 < 0:
+        raise ValueError("Invalid aggregate training meter values.")
+    return {"kg_per_kwh": total_tco2 * 1000.0 / total_kwh, "total_tco2": total_tco2,
+            "total_kwh": total_kwh, "unique_rows": len(unique)}
 
 
 # --------------------------------------------------------------------------- #
@@ -294,7 +298,13 @@ def emission_factor(data: dict | None = None) -> dict:
 # --------------------------------------------------------------------------- #
 def as_profile(values, stamps) -> pd.Series:
     """A forecast day as a time-indexed series of kWh per 15 minutes."""
-    return pd.Series(np.asarray(values, dtype=float), index=pd.DatetimeIndex(stamps))
+    a = np.asarray(values, dtype=float)
+    index = pd.DatetimeIndex(stamps)
+    if a.shape != (HORIZON,) or len(index) != HORIZON or not np.isfinite(a).all() or (a < 0).any():
+        raise ValueError("Expected 96 finite nonnegative kWh readings.")
+    if index.hasnans or not (index[1:] - index[:-1] == pd.Timedelta(minutes=15)).all():
+        raise ValueError("Expected 96 consecutive timestamps spaced 15 minutes apart.")
+    return pd.Series(a, index=index)
 
 
 def daily_business_layer(values, stamps, ef_kg_per_kwh: float) -> dict:
@@ -315,7 +325,7 @@ def daily_business_layer(values, stamps, ef_kg_per_kwh: float) -> dict:
         # 15-minute kWh x 4 = the average kW over that interval, the demand figure
         # the plant's billing demand is set from.
         "peak_kw": float(profile.max() / CAPACITY_KWH),
-        "mean_price_krw": cost / total,
+        "mean_price_krw": cost / total if total else 0.0,
         "hourly": hourly,
         "prices": prices,
     }
@@ -369,6 +379,8 @@ def shift_load(values, stamps, share: float, mode: str = "spread", hour_only: in
     `hour_only` restricts the move to a single clock hour (the busiest one).
     """
     profile = as_profile(values, stamps)
+    if not np.isfinite(share) or not 0 <= share <= 1 or mode not in ("spread", "concentrated"):
+        raise ValueError("Share must be between 0 and 1; choose spread or concentrated.")
     bands = np.array([tou_band(stamp) for stamp in profile.index])
     peak_positions = np.where(bands == "peak")[0]
     off_positions = np.where(bands == "off")[0]
@@ -421,11 +433,11 @@ SCENARIOS = (
 )
 
 
-def _busiest_peak_hour(profile: pd.Series) -> int:
+def _busiest_peak_hour(profile: pd.Series) -> int | None:
     """The peak-band hour with the most energy in it."""
     hourly = profile.groupby(profile.index.hour).sum()
     peak_hours = [h for h in hourly.index if tou_band(profile.index[profile.index.hour == h][0]) == "peak"]
-    return int(max(peak_hours, key=lambda h: hourly[h]))
+    return int(max(peak_hours, key=lambda h: hourly[h])) if peak_hours else None
 
 
 def scenario_table(values, stamps, ef_kg_per_kwh: float, share: float | None = None,
@@ -453,7 +465,7 @@ def scenario_table(values, stamps, ef_kg_per_kwh: float, share: float | None = N
                 "Moved (kWh)": result["moved_kwh"],
                 "Cost (KRW)": after["cost_krw"],
                 "Saving (KRW)": base["cost_krw"] - after["cost_krw"],
-                "Saving (%)": 100.0 * (base["cost_krw"] - after["cost_krw"]) / base["cost_krw"],
+                "Saving (%)": 100.0 * (base["cost_krw"] - after["cost_krw"]) / base["cost_krw"] if base["cost_krw"] else 0.0,
                 "CO2 (kg)": after["kg_co2"],
                 "Peak (kW)": after["peak_kw"],
                 "Peak OK?": "yes" if after["peak_kw"] <= original_peak_kw + 1e-6 else "NO",
@@ -472,7 +484,7 @@ def scenario_table(values, stamps, ef_kg_per_kwh: float, share: float | None = N
                 "Moved (kWh)": result["moved_kwh"],
                 "Cost (KRW)": after["cost_krw"],
                 "Saving (KRW)": base["cost_krw"] - after["cost_krw"],
-                "Saving (%)": 100.0 * (base["cost_krw"] - after["cost_krw"]) / base["cost_krw"],
+                "Saving (%)": 100.0 * (base["cost_krw"] - after["cost_krw"]) / base["cost_krw"] if base["cost_krw"] else 0.0,
                 "CO2 (kg)": after["kg_co2"],
                 "Peak (kW)": after["peak_kw"],
                 "Peak OK?": "yes" if after["peak_kw"] <= original_peak_kw + 1e-6 else "NO",
@@ -509,7 +521,7 @@ RECURRENT_MODELS = ("lstm", "simplernn", "gru")
 
 
 def comparison_table() -> pd.DataFrame:
-    """Validation metrics for the three recurrent models and the three baselines.
+    """Saved-artifact validation metrics for three recurrent models and three baselines.
 
     Both files are read as they are: same 96-in/96-out windows, same 11 features,
     same chronological 70/15/15 split, 53 non-overlapping validation windows.
@@ -519,11 +531,12 @@ def comparison_table() -> pd.DataFrame:
     # One row per recurrent model: its Adam run, which is the run the phase-3
     # comparison was made on (seed 42, 64 units, dropout 0.2, lr 0.001).
     recurrent = phase3[(phase3["model"].isin(RECURRENT_MODELS)) & (phase3["optimizer"] == "adam")]
-    recurrent = recurrent.drop_duplicates(subset="model", keep="first")
+    recurrent = recurrent[recurrent["artifact_status"] == "matches_saved_artifact"]
+    recurrent = recurrent.drop_duplicates(subset="model", keep="last")
     recurrent_rows = pd.DataFrame(
         {
             "Model": [f"{m.upper() if m != 'simplernn' else 'SimpleRNN'} (phase 3)" for m in recurrent["model"]],
-            "Source": "experiments/phase3_experiment_log.csv",
+            "Source": recurrent["experiment_id"].to_numpy(),
             "MAE (kWh)": recurrent["val_mae_kwh"].to_numpy(),
             "RMSE (kWh)": recurrent["val_rmse_kwh"].to_numpy(),
             "R2": recurrent["val_r2"].to_numpy(),
@@ -545,74 +558,39 @@ def comparison_table() -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # Uploaded consumption file
 # --------------------------------------------------------------------------- #
-# The columns the repository's own loader requires (src/data.py).
-REQUIRED_COLUMNS = (
-    "date",
-    "Usage_kWh",
-    "Lagging_Current_Reactive.Power_kVarh",
-    "Leading_Current_Reactive_Power_kVarh",
-    "CO2(tCO2)",
-    "Lagging_Current_Power_Factor",
-    "Leading_Current_Power_Factor",
-    "NSM",
-    "WeekStatus",
-    "Day_of_week",
-    "Load_Type",
-)
+# The model only needs the six historical numeric channels and the timestamp.
+REQUIRED_COLUMNS = ("date", *NUMERIC_HISTORY)
 
 
 def missing_columns(frame: pd.DataFrame) -> list[str]:
-    """Required columns absent from an uploaded file."""
-    present = {str(c).strip() for c in frame.columns}
+    present = set(frame.columns)
     return [c for c in REQUIRED_COLUMNS if c not in present]
 
 
-def forecast_uploaded_csv(raw: bytes, model) -> dict:
-    """Run the repository's preprocessing on an uploaded CSV and forecast its last day.
+def forecast_uploaded_csv(raw: bytes, models, timestamp_mode: str = "auto") -> dict:
+    """Forecast the next 96 readings from the latest 96 consecutive observations.
 
-    Uses src.data.prepare_data unchanged, so the upload goes through exactly the
-    validation the project applies to its own dataset (15-minute spacing,
-    midnight-timestamp correction, train-only scaling, 96-step windows). The
-    scalers are fitted on the uploaded file's own first 70%, which is what that
-    function does for any file.
+    Use the training scalers, never fit a scaler or evaluate on the uploaded CSV.
     """
-    from src.data import prepare_data
-
-    with tempfile.NamedTemporaryFile("wb", suffix=".csv", delete=False) as handle:
-        handle.write(raw)
-        path = handle.name
-    try:
-        prepared = prepare_data(path, expected_rows=None)
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-    forecast = forecast_kwh(model, prepared.X_test, float(prepared.target_scaler.mean_[0]),
-                            float(prepared.target_scaler.scale_[0]))
-    actual = prepared.y_test * float(prepared.target_scaler.scale_[0]) + float(prepared.target_scaler.mean_[0])
-    error = np.abs(forecast - actual)
-    per_window_mae = error.mean(axis=1)
-    starts = window_start_times(len(forecast), prepared.report)
-
-    # Same rule as the bundled split: the weekday with the median error, so the
-    # uploaded file shows a typical day rather than whichever day happens to be
-    # last in its test window.
-    weekdays = [i for i, s in enumerate(starts) if s.weekday() < 5]
-    pool = weekdays or list(range(len(forecast)))
-    chosen = sorted(pool, key=lambda i: per_window_mae[i])[len(pool) // 2]
-
+    modes = {"auto": None, "uci": False, "normal": True}
+    if timestamp_mode not in modes:
+        raise ValueError("Unknown timestamp mode.")
+    frame = pd.read_csv(io.BytesIO(raw))
+    if len(frame) < INPUT_STEPS:
+        raise ValueError("At least 96 consecutive readings are required.")
+    frame = normalize_inference_rows(frame, modes[timestamp_mode])
+    input_rows = frame.tail(INPUT_STEPS).reset_index(drop=True)
+    X = preprocess_raw_rows(input_rows, REPO_ROOT, timestamps_adjusted=True)
+    with np.load(SCALERS_PATH) as scalers:
+        mean = float(scalers["target_mean"].item())
+        scale = float(scalers["target_scale"].item())
+    predictions = forecasts_by_seed(models, X, mean, scale)
+    raw_forecast = np.mean(list(predictions.values()), axis=0)[0]
     return {
-        "forecast": forecast,
-        "actual": actual,
-        "error": error,
-        "mae": float(error.mean()),
-        "day_mae": float(per_window_mae[chosen]),
-        "window_starts": starts,
-        "index": chosen,
-        "stamps": day_stamps(starts[chosen]),
-        "report": prepared.report,
+        "forecast": np.maximum(raw_forecast, 0),
+        "stamps": day_stamps(frame["date"].iloc[-1] + pd.Timedelta(minutes=INTERVAL_MINUTES)),
+        "rows_read": len(frame),
+        "negative_steps_clipped": int((raw_forecast < 0).sum()),
     }
 
 
@@ -655,13 +633,17 @@ def renewable_scenario(values, stamps, ef_kg_per_kwh: float, capacity_kwp: float
     prices = np.array([price_for(stamp) for stamp in profile.index])
 
     shape = solar_shape(profile.index)
-    generation = shape * capacity_kwp * 24.0 * capacity_factor      # kWh per interval, sums to kWp x 24h x CF
+    if not np.isfinite([capacity_kwp, capacity_factor, self_consume_share]).all() or capacity_kwp < 0 or not 0 <= capacity_factor <= 1 or not 0 <= self_consume_share <= 1:
+        raise ValueError("Invalid PV inputs.")
+    requested_generation = shape * capacity_kwp * 24.0 * capacity_factor
+    generation = np.minimum(requested_generation, capacity_kwp * CAPACITY_KWH)
     wanted = generation * self_consume_share
     offset = np.minimum(wanted, load)                               # cannot use more than the plant uses
     self_consumed = float(offset.sum())
     gen_total = float(generation.sum())
     return {
         "generation_kwh": gen_total,
+        "nameplate_limited": bool(np.any(requested_generation > generation + 1e-9)),
         "peak_generation_kw": float(generation.max() / CAPACITY_KWH),
         "self_consumed_kwh": self_consumed,
         "exported_kwh": gen_total - self_consumed,
@@ -691,6 +673,8 @@ def cbam_estimate(annual_output_t: float, mwh_per_tonne: float, ets_price_eur: f
     Deliberately narrow: electricity only. Process emissions, precursors and free
     allocation are not modelled, so this is not a CBAM obligation.
     """
+    if not np.isfinite([annual_output_t, mwh_per_tonne, ets_price_eur, ef_kg_per_kwh]).all() or min(annual_output_t, mwh_per_tonne, ets_price_eur, ef_kg_per_kwh) < 0:
+        raise ValueError("Carbon scenario inputs must be finite and nonnegative.")
     kwh_per_tonne = mwh_per_tonne * 1000.0
     tco2_per_tonne = kwh_per_tonne * ef_kg_per_kwh / 1000.0
     total_tco2 = tco2_per_tonne * annual_output_t
@@ -742,8 +726,8 @@ def build_report_text(bundle: dict, ef: dict, table: pd.DataFrame, share: float,
         "=" * 60,
         "",
         f"Demo day: {stamps[0]:%A %d %B %Y}, {stamps[0]:%H:%M} to {stamps[-1] + pd.Timedelta(minutes=INTERVAL_MINUTES):%H:%M}",
-        "Source: 24-hour forecast of the LSTM (seed 42) over the test split,",
-        "        experiments/phase4/final_seed42.keras",
+        "Source: 24-hour forecast of the three-seed LSTM ensemble over the test split,",
+        "        experiments/phase4/final_seed{42,43,44}.keras",
         "",
         "The day at a glance",
         "-" * 60,
@@ -752,12 +736,13 @@ def build_report_text(bundle: dict, ef: dict, table: pd.DataFrame, share: float,
         f"CO2                    : {day['kg_co2']:,.1f} kg  ({day['kg_co2'] / 1000:,.2f} tCO2)",
         f"Peak hour              : {day['peak_hour']:02d}:00  ({day['peak_hour_kwh']:,.1f} kWh in that hour)",
         f"Peak 15-minute demand  : {day['peak_kw']:,.1f} kW",
-        f"Average price paid     : {day['mean_price_krw']:,.1f} KRW/kWh",
+        f"Average assumed rate   : {day['mean_price_krw']:,.1f} KRW/kWh",
         "",
         "Model metrics",
         "-" * 60,
-        f"Test MAE, seed 42      : {bundle['mae']:.2f} kWh per 15 minutes",
-        "Three-seed test MAE    : 11.408 +/- 0.385 kWh (seeds 42, 43, 44)",
+        f"Test MAE, served ensemble: {bundle['mae']:.4f} kWh per 15 minutes",
+        f"Raw ensemble MAE      : {bundle['raw_mae']:.4f} kWh",
+        f"Individual seed MAE mean +/- sample SD: {bundle['seed_metrics']['mean']:.3f} +/- {bundle['seed_metrics']['std']:.3f} kWh",
         f"Emission factor        : {ef['kg_per_kwh']:.4f} kg CO2/kWh, derived from the dataset's CO2 column",
         "",
         f"Load-shift scenarios (share shown: {share:.0%}, {mode})",
@@ -766,13 +751,13 @@ def build_report_text(bundle: dict, ef: dict, table: pd.DataFrame, share: float,
         "",
         "Every row keeps the daily energy constant and stays at or below the day's",
         "original peak demand. CO2 is identical in every row because the emission",
-        "factor is one annual average, so moving load between hours cannot change it.",
+        "factor is one fixed training-input ratio, so moving load between hours cannot change it.",
         "",
-        "Tariff: KEPCO industrial (B), high-voltage A, option II, energy charge only.",
+        "Tariff assumption (not verified): KEPCO industrial (B), high-voltage A, option II, energy charge only.",
         "        https://biz-energy.org/columns/tou-load-periods (OpenEnergy, 1 Sep 2026),",
         "        cross-checked: https://tsec.kr/blog/insight/factory-solar-bill-savings-calc/ (13 Nov 2026)",
         "Scope: energy charge only; base charge, climate charge, fuel-cost adjustment,",
-        "industry fund and VAT are excluded, so a real bill is higher.",
+        "industry fund and VAT are excluded, so this is not an actual bill.",
         "",
         "This is a course-project prototype on one plant's 2018 record. It is not an",
         "audited or certified calculation and it is not a CBAM declaration.",
@@ -789,7 +774,7 @@ def build_report_text(bundle: dict, ef: dict, table: pd.DataFrame, share: float,
             f"Self-consumption share : {r['self_consume_share']:.0%}           (assumption)",
             f"Solar curve            : zero before {SUN_UP_HOUR:.0f}:00 and after {SUN_DOWN_HOUR:.0f}:00,",
             f"                         half-sine peaking at {SOLAR_PEAK_HOUR:.1f}:00  (assumption, not irradiance data)",
-            f"Generation             : {r['generation_kwh']:,.0f} kWh on this day, peak {r['peak_generation_kw']:,.0f} kW",
+            f"Generation             : {r['generation_kwh']:,.0f} kWh on this day, peak {r['peak_generation_kw']:,.0f} kW (nameplate cap applied)",
             f"Self-consumed          : {r['self_consumed_kwh']:,.0f} kWh, {r['coverage']:.1%} of the day's load",
             f"Exported (not valued)  : {r['exported_kwh']:,.0f} kWh",
             f"CO2 avoided            : {r['kg_co2_avoided']:,.0f} kg",
@@ -806,7 +791,7 @@ def build_report_text(bundle: dict, ef: dict, table: pd.DataFrame, share: float,
             f"Annual steel output    : {c['annual_output_t']:,.0f} t   (assumption)",
             f"Electricity per tonne  : {c['mwh_per_tonne']:.2f} MWh/t  (assumption)",
             f"Certificate price      : {c['ets_price_eur']:,.2f} EUR/tCO2  (assumption, not a live quote)",
-            f"Grid factor            : {c['ef_kg_per_kwh']:.4f} kg CO2/kWh (from the dataset's CO2 column)",
+            f"Dataset ratio          : {c['ef_kg_per_kwh']:.4f} kg CO2/kWh (from the dataset's CO2 column)",
             f"Electricity per tonne  : {c['kwh_per_tonne']:,.0f} kWh/t",
             f"Emissions per tonne    : {c['tco2_per_tonne']:.4f} tCO2/t (electricity only)",
             f"Total electricity CO2  : {c['total_tco2']:,.1f} tCO2 per year",
@@ -820,12 +805,12 @@ def build_report_text(bundle: dict, ef: dict, table: pd.DataFrame, share: float,
 
 
 # --------------------------------------------------------------------------- #
-# Self-check: prints the numbers notebooks/03_business_layer.ipynb prints
+# Self-check: recompute dashboard outputs
 # --------------------------------------------------------------------------- #
 def _self_check() -> None:
     data = load_sequences()
-    model = load_forecaster(SEED)
-    bundle = build_forecast_bundle(model, data)
+    models = load_ensemble()
+    bundle = build_forecast_bundle(models, data)
     ef = emission_factor(data)
     index = bundle["demo_index"]
     stamps = bundle["demo_stamps"]
@@ -833,7 +818,7 @@ def _self_check() -> None:
     table, context = scenario_table(bundle["forecast"][index], stamps, ef["kg_per_kwh"], share=0.5)
 
     print(f"demo window {index}: {stamps[0]:%A %d %B %Y %H:%M}, MAE {bundle['per_window_mae'][index]:.2f} kWh")
-    print(f"test MAE seed 42: {bundle['mae']:.2f} kWh")
+    print(f"test MAE ensemble: {bundle['mae']:.2f} kWh")
     print(f"emission factor : {ef['kg_per_kwh']:.6f} kg CO2/kWh")
     print(f"total energy    : {day['total_kwh']:,.1f} kWh")
     print(f"cost            : {day['cost_krw']:,.0f} KRW")

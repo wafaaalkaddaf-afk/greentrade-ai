@@ -4,7 +4,7 @@ Run from the repository root:
     python -m src.run_experiments --author "Your Name" --stage tune
     python -m src.run_experiments --author "Your Name" --stage final
 
-Only the training and validation arrays are loaded; the test set is never read.
+Only training and validation arrays are loaded. Held-out evaluation is separate.
 Finished runs are skipped, so an interrupted Colab session can simply be restarted.
 """
 import argparse
@@ -34,7 +34,7 @@ SETTINGS = ["model", "units", "dropout", "activation", "learning_rate", "batch_s
 FIELDS = ["run_id", "date", "author", "study"] + SETTINGS + [
     "parameters", "epochs_trained", "best_epoch", "training_time_seconds",
     "train_mae_kwh", "train_rmse_kwh", "val_mae_kwh", "val_rmse_kwh", "val_r2",
-    "test_mae_kwh", "test_rmse_kwh", "test_r2"]
+    "test_mae_kwh", "test_rmse_kwh", "test_r2"]  # retained for historical log compatibility
 
 
 def load_plan(path=ROOT / "configs" / "phase4.yaml"):
@@ -72,6 +72,37 @@ def best_settings(plan, rows):
     return best
 
 
+
+def final_settings(plan, rows):
+    """Resume the already frozen historical final configuration.
+
+    For a fresh experiment, choose the best *observed* reference/tuning/combined
+    validation result. Ablations are diagnostic, not selection candidates.
+    """
+    frozen = [r for r in rows if r["study"] == "final"]
+    ref = plan["reference"]
+    if frozen:
+        candidates = frozen
+        rows_settings = [{k: _coerce_setting(r[k], ref.get(k, 0.0))
+                          for k in SETTINGS if k != "seed"} for r in candidates]
+        if any(settings != rows_settings[0] for settings in rows_settings[1:]):
+            raise ValueError("Final seed rows have inconsistent hyperparameters.")
+        return {**rows_settings[0], "seed": ref["seed"]}
+    candidates = [r for r in rows if r["study"] in ("reference", "selected_validation")
+                  or r["study"].startswith("tune_")]
+    if not candidates:
+        raise ValueError("No validation selection candidates.")
+    winner = min(candidates, key=lambda r: float(r["val_mae_kwh"]))
+    return {k: _coerce_setting(winner[k], ref.get(k, 0.0)) for k in SETTINGS}
+
+
+def _coerce_setting(value, template):
+    if isinstance(template, bool):
+        if str(value).lower() not in ("true", "false"):
+            raise ValueError(f"Invalid boolean setting: {value}")
+        return str(value).lower() == "true"
+    return type(template)(value)
+
 def read_log():
     """Return the logged runs, or an empty list if there is no log yet."""
     if not LOG_PATH.exists():
@@ -83,6 +114,11 @@ def read_log():
 def append_log(row):
     """Append one finished run to the experiment table."""
     is_new = not LOG_PATH.exists()
+    if not is_new:
+        with LOG_PATH.open(newline="", encoding="utf-8") as f:
+            header = next(csv.reader(f))
+        if header != FIELDS:
+            raise ValueError("Phase 4 log header mismatch; migrate the log before appending.")
     with LOG_PATH.open("a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         if is_new:
@@ -117,7 +153,6 @@ def train_one(run_id, study, settings, plan, author, data):
     from src.models import build_neural_model
 
     X_train, y_train, X_val, y_val, mean, scale = data
-    X_test = y_test = None
     if not settings["calendar_features"]:
         X_train, X_val = X_train[..., :N_HISTORY], X_val[..., :N_HISTORY]
 
@@ -150,15 +185,6 @@ def train_one(run_id, study, settings, plan, author, data):
 
     train = all_metrics(y_train, model.predict(X_train, batch_size=256, verbose=0), mean, scale)
     val = all_metrics(y_val, model.predict(X_val, batch_size=256, verbose=0), mean, scale)
-    test = None
-    if study == "final":
-        with np.load(ROOT / "outputs" / "prepared_sequences.npz") as data_file:
-            X_test = data_file["X_test"]
-            y_test = data_file["y_test"]
-        if not settings["calendar_features"]:
-            X_test = X_test[..., :N_HISTORY]
-        test = all_metrics(y_test, model.predict(X_test, batch_size=256, verbose=0), mean, scale)
-
     with (OUT_DIR / f"{run_id}_history.csv").open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["epoch", "loss", "val_loss"])
@@ -179,9 +205,9 @@ def train_one(run_id, study, settings, plan, author, data):
         "training_time_seconds": round(elapsed, 1),
         "train_mae_kwh": train["MAE"], "train_rmse_kwh": train["RMSE"],
         "val_mae_kwh": val["MAE"], "val_rmse_kwh": val["RMSE"], "val_r2": val["R2"],
-        "test_mae_kwh": test["MAE"] if test else "",
-        "test_rmse_kwh": test["RMSE"] if test else "",
-        "test_r2": test["R2"] if test else "",
+        "test_mae_kwh": "",
+        "test_rmse_kwh": "",
+        "test_r2": "",
     }
 
 
@@ -203,6 +229,11 @@ def write_summary(plan):
         lines.append("")
     final = [r for r in rows if r["study"] == "final"]
     if final:
+        eligible = [r for r in rows if r["study"] in ("reference", "selected_validation") or r["study"].startswith("tune_")]
+        winner = min(eligible, key=lambda r: float(r["val_mae_kwh"]))
+        lines += ["## Selection protocol", "",
+                  f"Best observed validation candidate: {winner['run_id']} ({float(winner['val_mae_kwh']):.4f} kWh).",
+                  "Existing final seeds retain their historically frozen settings; they are not reselected after test evaluation.", ""]
         settings = {k: final[0][k] for k in SETTINGS if k != "seed"}
         lines += ["## Final configuration", "", f"`{settings}`", "",
                   f"Seeds: {', '.join(r['seed'] for r in final)}", ""]
@@ -237,13 +268,18 @@ def main():
         rows = read_log()
         if not any(r["run_id"] == "selected_validation" for r in rows):
             raise SystemExit("Run --stage select first; the combined configuration must be checked on validation data before final seeds.")
-        best = best_settings(plan, rows)
+        best = final_settings(plan, rows)
         runs = [(f"final_seed{s}", "final", {**best, "seed": s}) for s in plan["final_seeds"]]
 
     done = {r["run_id"] for r in read_log()}
     data = load_train_val()
     for number, (run_id, study, settings) in enumerate(runs, 1):
         if run_id in done:
+            artifacts = [OUT_DIR / f"{run_id}_history.csv", OUT_DIR / f"{run_id}_curve.png"]
+            if study == "final":
+                artifacts += [ROOT / "models" / f"{run_id}.keras"]
+            if not all(path.is_file() for path in artifacts):
+                raise FileNotFoundError(f"Logged run {run_id} has missing artifacts: {artifacts}")
             print(f"[{number}/{len(runs)}] {run_id}: already logged, skipped")
             continue
         print(f"\n[{number}/{len(runs)}] {run_id}")

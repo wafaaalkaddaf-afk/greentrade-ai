@@ -614,3 +614,16 @@ and final evaluation in Phase 4.
 ### A.5 LSTM — SGD with Momentum
 
 ![LSTM SGD Momentum Learning Curve](../outputs/neural/lstm_sgd_momentum_learning_curve.png)
+
+
+## Saved artifact reconciliation (corrected release)
+
+The original Phase 3 experiment results above remain historical records. The current archive contains later Adam artifacts with the following independently verified validation MAE and parameter counts:
+
+| Saved artifact | Validation MAE (kWh) | Parameters | Log ID |
+|---|---:|---:|---|
+| lstm_adam.keras | 10.3814 | 25,696 | P3-007 |
+| simplernn_adam.keras | 12.0013 | 11,104 | P3-008 |
+| gru_adam.keras | 11.3122 | 21,024 | P3-006 |
+
+The SGD and momentum results match P3-005/P3-004. The timestamps and authors of the later artifacts were not recorded in their result JSON, so these log fields remain blank. No training history has been invented. See `experiments/saved_model_audit.json` and `experiments/phase3_experiment_log.csv`.

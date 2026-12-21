@@ -1,0 +1,13 @@
+{
+  "unseen": {
+    "forecast_steps": 96,
+    "forecast_total_kWh": 1294.2903654356664,
+    "max_absolute_difference_kWh": 0.000003534379368730356
+  },
+  "failure": {
+    "forecast_steps": 96,
+    "forecast_total_kWh": 1266.2132791975978,
+    "max_absolute_difference_kWh": 0.000009317791302976275
+  }
+}
+PASS: browser JavaScript forecast engine agrees with Python on unseen and failure cases.

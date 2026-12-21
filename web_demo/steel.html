@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10241f">
+<title>GreenTrade AI | Energy Forecasting</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="header"><div class="brand"><div class="logo"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M15 3 5 16h8l-2 9 12-14h-9l1-8Z" fill="currentColor"/></svg></div><div><strong>GreenTrade<span> AI</span></strong><small>STEEL INDUSTRY ENERGY INTELLIGENCE</small></div></div><div class="headright"><span class="live"><i></i> Forecast engine</span><span class="course">AIE231 · AIU</span></div></header>
+<main>
+<section class="intro"><div><p class="eyebrow">ENERGY FORECASTING DASHBOARD</p><h1>Plan the next 24 hours.</h1><p class="subtitle">Predict steel plant electricity consumption using the trained LSTM ensemble, one 15-minute interval at a time.</p><p><a class="samplelink" style="text-align:left" href="./index.html">Switch to General Forecast (only timestamp + electricity)</a></p></div><div class="modeltag"><span class="tagicon">∿</span><span><strong>3-model ensemble</strong><small>Seeds 42, 43, 44 · 96-step forecast</small></span></div></section>
+<div class="layout">
+<aside class="panel setup">
+<div class="sectiontitle"><div class="circle">↥</div><div><h2>Input data</h2><p>Past 24 hours of meter readings</p></div></div>
+<label id="dropArea" for="upload" class="upload"><span class="uploadicon">⇧</span><strong>Select a CSV file</strong><span>or drag and drop here</span><small>At least 96 readings · CSV</small></label>
+<input type="file" id="upload" accept=".csv,text/csv" hidden>
+<div id="fileinfo" class="fileinfo"><span class="fileicon">▤</span><span><strong id="fileName">demo_window.csv</strong><small id="fileDetails">Sample training window</small></span></div>
+<label for="timestampMode" class="label">Timestamp format</label>
+<select id="timestampMode"><option value="auto">Auto-detect</option><option value="normal">Standard timestamps</option><option value="uci">Raw UCI (midnight correction)</option></select>
+<button class="primary" id="forecastBtn" disabled><span>Generate forecast</span><span class="sparkle">✦</span></button>
+<button id="demoBtn" class="secondary">Use sample data</button>
+<a href="demo_window.csv" download class="samplelink">Download example CSV</a>
+<p class="hint">Files are processed locally in your browser. Uploaded readings are not sent to a server.</p>
+<div id="error" class="error" role="alert" hidden></div>
+<hr>
+<h3>Required CSV columns</h3><ul class="columns"><li>date</li><li>Usage_kWh</li><li>Lagging_Current_Reactive.Power_kVarh</li><li>Leading_Current_Reactive_Power_kVarh</li><li>CO2(tCO2)</li><li>Lagging_Current_Power_Factor</li><li>Leading_Current_Power_Factor</li></ul>
+</aside>
+<section class="results">
+<div class="statusline"><div><span id="status" class="status">Loading trained weights…</span><h2>Energy outlook</h2></div><button id="exportBtn" class="download" disabled>↓ Export CSV</button></div>
+<div class="metrics">
+<div class="metric"><div class="metriclabel"><span>Predicted daily usage</span><span class="metricicon">ϟ</span></div><div class="value" id="total">—</div><small>kWh · next 24 hours</small></div>
+<div class="metric"><div class="metriclabel"><span>Peak interval</span><span class="metricicon">↗</span></div><div class="value" id="peak">—</div><small id="peakTime">kWh per 15-minute interval</small></div>
+<div class="metric"><div class="metriclabel"><span>Last 24h usage</span><span class="metricicon">◷</span></div><div class="value" id="historyTotal">—</div><small>kWh · measured input</small></div>
+</div>
+<div class="panel chartpanel"><div class="chartheader"><div><h2>Electricity consumption forecast</h2><p>15-minute energy usage (kWh)</p></div><div class="legend"><span><i class="legendPast"></i> Historical</span><span><i class="legendFuture"></i> Forecast</span></div></div><div class="plotwrap"><canvas id="chart" aria-label="Historical and forecast electricity consumption line chart" role="img"></canvas><div id="tooltip" class="tooltip" hidden></div></div><div class="chartfoot"><span id="forecastRange">Waiting for data</span><span id="runtime"></span></div></div>
+<div class="panel performance"><div class="sectiontitle"><span class="circle">✓</span><div><h2>Model evaluation</h2><p>Held-out test results for the frozen ensemble</p></div></div><div class="scores"><div><small>MAE</small><strong>11.22 <em>kWh</em></strong></div><div><small>RMSE</small><strong>18.11 <em>kWh</em></strong></div><div><small>R²</small><strong>0.667</strong></div><div><small>Vs. Ridge baseline</small><strong class="accent">21.15% <em>better MAE</em></strong></div></div><p class="note">Research metrics are from the held-out test set; live forecast values are constrained to nonnegative consumption. Forecasts are point estimates, not guaranteed outcomes.</p></div>
+<div class="panel tablepanel"><div class="chartheader"><div><h2>Forecast intervals</h2><p>All 96 predictions for the next 24 hours</p></div><button class="download" id="tableToggle" aria-expanded="false">Show all</button></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Predicted usage (kWh)</th></tr></thead><tbody id="intervals"></tbody></table></div></div>
+</section></div>
+<footer><span>GreenTrade AI · AIE231 Neural Networks · Alamein International University</span><span>UCI Steel Industry Energy Consumption · Research demo</span></footer>
+</main>
+<script type="module" src="app.mjs"></script>
+</body></html>

@@ -147,9 +147,9 @@ def generate_pdf():
         "Body",
         parent=styles["BodyText"],
         fontSize=10,
-        leading=14.2,
+        leading=13.6,
         textColor=colors.HexColor("#1e293b"),
-        spaceAfter=6,
+        spaceAfter=5,
     )
     caption_style = ParagraphStyle(
         "Caption",
@@ -189,7 +189,7 @@ def generate_pdf():
             f"96 steps (24 hours) of <b>Usage_kWh</b> from the preceding 96 observations across 11 leak-free "
             f"historical and deterministic calendar channels. We compare three baselines (Seasonal Naive, "
             f"Last Value, and Ridge Regression) against SimpleRNN, LSTM, and GRU architectures, then run "
-            f"controlled one-factor hyperparameter tuning and five ablation studies on the validation split. "
+            f"controlled one-factor hyperparameter tuning and six ablation studies on the validation split. "
             f"The selected 128-unit LSTM (learning rate 0.003, Adam, clipnorm 1.0) trained across three seeds "
             f"(42, 43, 44) achieves {test_summary['MAE_mean']:.4f} &plusmn; {test_summary['MAE_std']:.4f} kWh "
             f"held-out test MAE, while the three-seed ensemble reaches <b>{ensemble_row['MAE']:.4f} kWh MAE</b>, "
@@ -291,7 +291,7 @@ def generate_pdf():
             "Last Value (31.0561 kWh).",
             body_style,
         ),
-        Paragraph("Table 3: Baseline validation performance (53 non-overlapping windows, original kWh).", caption_style),
+        Paragraph("Table 3: Baseline validation performance (53 non-overlapping target blocks, original kWh).", caption_style),
     ])
     bl_rows = [["Baseline Model", "Val MAE (kWh)", "Val RMSE (kWh)", "Val R2"]]
     for r in baselines_val:
@@ -340,7 +340,7 @@ def generate_pdf():
         Paragraph(
             f"Comparing initial architectures and optimizers on the validation split (Table 6) shows all three "
             f"Adam-trained models beat Ridge Regression (12.5801 kWh), with LSTM achieving the lowest validation "
-            f"MAE (10.4097 kWh in Phase 3 log). On LSTM, Adam outperformed SGD+Momentum (15.0800 kWh) and plain "
+            f"MAE (10.3814 kWh for the saved model). Historical P3-001 to P3-003 are retained; P3-006 to P3-008 match the delivered Adam artifacts. On LSTM, Adam outperformed SGD+Momentum (15.0800 kWh) and plain "
             f"SGD (21.1027 kWh) under the 50-epoch budget. To verify gradient flow directly, "
             f"<code>src/gradient_tape_demo.py</code> executes one manual <code>tf.GradientTape</code> step on a "
             f"64-sample batch: scaled MSE loss decreased from <b>{tape['loss_before']:.6f}</b> to "
@@ -352,10 +352,12 @@ def generate_pdf():
             f"[0.6, 0.8] (norm {clip['large_gradient']['norm_after']:.1f}).",
             body_style,
         ),
-        Paragraph("Table 6: Phase 3 architecture and optimizer comparison on validation (seed 42, 64 units).", caption_style),
+        Paragraph("Table 6: Phase 3 validation of the five saved model artifacts (seed 42, 64 units).", caption_style),
     ])
     p3_rows = [["Run ID", "Model", "Optimizer", "Best Epoch", "Val MAE (kWh)", "Val RMSE (kWh)", "Val R2"]]
     for r in phase3_rows:
+        if r.get("artifact_status") != "matches_saved_artifact":
+            continue
         p3_rows.append([
             r["experiment_id"],
             r["model"].upper(),
@@ -373,7 +375,7 @@ def generate_pdf():
         Paragraph(
             "Starting from the fixed LSTM reference (64 units, dropout 0.2, tanh, lr 0.001, batch size 64, "
             "Adam, clipnorm 1.0, shuffle False, calendar features True), Phase 4 varies one factor at a time "
-            "(Table 7) and conducts five controlled ablations (Table 8) on the validation set only.",
+            "(Table 7) and conducts six controlled ablation studies (Table 8) on the validation set only.",
             body_style,
         ),
         Paragraph("Table 7: One-factor-at-a-time hyperparameter tuning results (validation set).", caption_style),
@@ -404,6 +406,8 @@ def generate_pdf():
         ("abl_lstm_vs_gru_recurrent_params_gru_74", "Parameter-matched GRU-74 (19,314 vs 19,456 rec. params)"),
         ("abl_calendar_features_False", "Without calendar features (6 numeric channels only)"),
         ("abl_shuffle_True", "Shuffled training windows (shuffle=True after split)"),
+        ("abl_augmentation_noise_0.02", "Gaussian training noise, std=0.02"),
+        ("abl_augmentation_noise_0.05", "Gaussian training noise, std=0.05"),
     ]
     t6_rows = [["Run ID", "Ablation Question", "Params", "Best Ep.", "Train MAE", "Val MAE", "Val R2"]]
     for rid, desc in abl_ids:
@@ -421,7 +425,7 @@ def generate_pdf():
         f"<b>Selection and tuning findings:</b> Increasing hidden units to 128 improved validation MAE from "
         f"10.312 to 9.289 kWh, and lr=0.003 improved validation MAE to 10.189 kWh. Combining both yielded "
         f"<code>selected_validation</code> at {float(sel['val_mae_kwh']):.3f} kWh validation MAE (best epoch "
-        f"{sel['best_epoch']}). Across the three final seeds (42, 43, 44), validation MAE was "
+        f"{sel['best_epoch']}). The 128-unit run at lr=0.001 had lower validation MAE (9.289); the original combined configuration was frozen before test evaluation and retained for reproducibility, not described as the global best. No test-based reselection was performed. Gaussian noise 0.02 and 0.05 yielded validation MAE 10.490 and 10.352, respectively, versus 10.312 for the reference. Across the three final seeds (42, 43, 44), validation MAE was "
         f"<b>{val_maes.mean():.4f} &plusmn; {val_maes.std(ddof=1):.4f} kWh</b>. In the ablations, removing "
         f"calendar features degraded validation MAE to 10.962 kWh, shuffling training windows degraded it to "
         f"11.682 kWh, and sigmoid activation slowed convergence (11.968 kWh). The initial ReLU ablation "
@@ -436,12 +440,12 @@ def generate_pdf():
         Paragraph("6. Held-Out Test Results and Error Analysis", h1_style),
         Paragraph(
             "After freezing the model configuration on validation, all baselines and the three final LSTM seeds "
-            "were evaluated once on the 53 held-out test windows (Table 9). All neural seeds beat every baseline, "
+            "were evaluated on the 53 held-out target blocks (Table 9). All neural seeds beat every baseline, "
             "and averaging predictions across the three seeds (Final LSTM ensemble) achieves 11.2207 kWh test MAE "
             "and 18.1097 kWh test RMSE.",
             body_style,
         ),
-        Paragraph("Table 9: Held-out test evaluation (53 non-overlapping windows, original kWh).", caption_style),
+        Paragraph("Table 9: Held-out test evaluation (53 non-overlapping target blocks, original kWh).", caption_style),
     ])
     t7_rows = [["Model", "Test MAE (kWh)", "Test RMSE (kWh)", "Test R2"]]
     for row in test["baselines_and_final"]:
@@ -552,6 +556,7 @@ def generate_pdf():
 
     # 7. Deployment
     size_mb = deploy["models"][0]["size_bytes"] / (1024 * 1024)
+    post = test["deployment_postprocessing"]
     story.extend([
         Paragraph("7. Deployment: Inference Pipeline and Live Demo", h1_style),
         Paragraph(
@@ -560,12 +565,12 @@ def generate_pdf():
             f"calendar engineering, and saved training-fitted <code>StandardScaler</code> parameters "
             f"(<code>outputs/scaler_parameters.npz</code>), and generates a 96-step kWh forecast alongside peak "
             f"load, peak step, and elapsed latency. A Streamlit application (<code>app/app.py</code>) wraps this "
-            f"pipeline to display interactive load curves, peak demand metrics, and real test failure examples. "
-            f"Measured on {deploy['hardware']} across {deploy['runs']} timed runs, mean inference latency is "
+            f"pipeline to display load curves, peak metrics, and test failure examples. The live demo uses the same three-seed ensemble; the forecast is floored at zero after inverse scaling. The frozen test predictions had {post['negative_steps_clipped']} negative values out of {post['total_steps']}; after applying the serving rule, MAE is {post['MAE']:.4f}, RMSE {post['RMSE']:.4f}, and R2 {post['R2']:.4f}. Historical unclipped metrics are retained. "
+            f"A historical {deploy['hardware']} across {deploy['runs']} timed runs recorded mean latency "
             f"<b>{deploy['mean_inference_ms']:.2f} ms</b> (median {deploy['median_inference_ms']:.2f} ms, "
             f"std {deploy['std_inference_ms']:.2f} ms, warmup {deploy['warmup_inference_ms']:.2f} ms), and each "
             f"saved Keras model (<code>models/final_seed42..44.keras</code>) occupies <b>{size_mb:.2f} MB</b> "
-            f"({deploy['models'][0]['size_bytes']:,} bytes) on disk (Table 11).",
+            f"({deploy['models'][0]['size_bytes']:,} bytes) on disk (Table 11). The historical benchmark did not record its model count, so the new ensemble latency is not verified by it.",
             body_style,
         ),
     ])
@@ -573,7 +578,7 @@ def generate_pdf():
         ["Component / Metric", "Command or Measured Value", "Purpose"],
         ["CLI Inference", "python -m src.predict --csv <path> --json", "Raw 96-row preprocessing + forecast JSON"],
         ["Live Web Demo", "streamlit run app/app.py", "Interactive upload, peak card & failure example"],
-        ["Mean / Median Latency", f"{deploy['mean_inference_ms']:.2f} ms / {deploy['median_inference_ms']:.2f} ms", "20-run CPU benchmark after 119.35 ms warmup"],
+        ["Historical Mean / Median Latency", f"{deploy['mean_inference_ms']:.2f} ms / {deploy['median_inference_ms']:.2f} ms", "Historical CPU run; new ensemble latency not benchmarked"],
         ["Model Artifact Size", f"{size_mb:.2f} MB ({deploy['models'][0]['size_bytes']:,} bytes) per seed", "Saved in models/final_seed42..44.keras"],
     ]
     story.append(KeepTogether([
@@ -596,8 +601,7 @@ def generate_pdf():
         Paragraph(
             "<b>AI coding assistants disclosure:</b> In accordance with course policy, AI coding assistance was "
             "used as an engineering aid for repository auditing, test scaffolding, code refactoring, and document "
-            "formatting. All architecture choices, experimental runs, verification checks, and reported metrics "
-            "were reviewed, executed, and validated by the team members.",
+            "formatting. Historical training artifacts were supplied by the team. This corrected release uses an independent saved-weight audit; a complete live TensorFlow/Streamlit run remains to be performed in the team environment.",
             body_style,
         ),
     ])
@@ -610,9 +614,9 @@ def generate_pdf():
     team_rows = [
         ["Member (GitHub)", "Work Package", "Main Files Owned", "Experiments Run"],
         ["Wafaa\n(wafaaalkaddaf-afk)", "Tech Lead, EDA, Baselines", "README.md, configs/, 01_eda.ipynb, src/data.py, src/models.py (baselines)", "Baselines B001-B003 & reproduced baselines"],
-        ["Mariam\n(Maryam7075m)", "Data Engineer", "src/data.py, 02_preprocessing.ipynb, run_preprocessing.py", "Leakage audit & calendar-feature ablation"],
-        ["Donia Ali\n(dodoali202005-netizen)", "Model Architect", "src/models.py (RNN/LSTM/GRU), src/gradient_tape_demo.py, docs/phase3_neural_models.md", "Phase 3 P3-001..005, GradientTape & clipping checks"],
-        ["Menna Allah Ahmed\n(mn26-s)", "Experimentation Engineer", "src/run_experiments.py, src/train_neural.py, configs/phase4.yaml", "15 Phase 4 tuning/ablation runs + 3-seed validation"],
+        ["Mariam\n(Maryam7075m)", "Data Engineer", "src/data.py, 02_preprocessing.ipynb, run_preprocessing.py", "Leakage audit, calendar and Gaussian-noise ablations"],
+        ["Donia Ali\n(dodoali202005-netizen)", "Model Architect", "src/models.py (RNN/LSTM/GRU), src/gradient_tape_demo.py, docs/phase3_neural_models.md", "Phase 3 P3-001..005; saved artifact audit P3-006..008; GradientTape & clipping"],
+        ["Menna Allah Ahmed\n(mn26-s)", "Experimentation Engineer", "src/run_experiments.py, src/train_neural.py, configs/phase4.yaml", "17 reference/tuning/ablation runs + selection + 3 final seeds"],
         ["Rodina Hassan\n(RodinaHassan)", "Evaluation & Deployment", "src/evaluate.py, src/predict.py, app/app.py, report/", "Held-out test evaluation, 20-window error & latency"],
     ]
     story.append(_styled_table(team_rows, [page_w * 0.22, page_w * 0.18, page_w * 0.34, page_w * 0.26], right_align_from=None))
@@ -663,10 +667,10 @@ def generate_ppt():
         ("Data & Leak-Free Pipeline", ["35,040 readings at 15-min resolution (UCI ID 851)", "Fixed NSM=0 midnight timestamp quirk (+1 day shift)", "96-step input (11 features) -> 96-step Usage_kWh forecast", "Chronological 70/15/15 split; train-only StandardScaler"]),
         ("Baselines (Held-Out Test)", [f"Seasonal naive (tomorrow = today): {sn['MAE']:.4f} kWh MAE", f"Last value: {lv['MAE']:.4f} kWh MAE", f"Ridge regression: {rg['MAE']:.4f} kWh MAE (strongest baseline)"]),
         ("Neural Models & Depth", ["SimpleRNN (11,104), LSTM (25,696), GRU (21,024) — verified by hand", "Regularization: Dropout(0.2), EarlyStopping(patience=10), clipnorm=1.0", "Manual tf.GradientTape step verified loss decrease (1.923 -> 1.894)"]),
-        ("Controlled Tuning & Ablations", ["One-factor tuning: learning rate, batch size, optimizer, hidden units", "5 ablations: dropout, activation (ReLU instability), GRU-74, calendar, shuffle", "Selected on validation only: LSTM, 128 units, lr=0.003, Adam"]),
+        ("Controlled Tuning & Ablations", ["One-factor tuning: learning rate, batch size, optimizer, hidden units", "6 ablations: dropout, activation, GRU-74, calendar, shuffle, Gaussian noise (MAE 10.490 / 10.352 kWh vs reference 10.312)", "Frozen LSTM: 128 units, lr=0.003, Adam (combined validation MAE 9.898; best single trial 9.289)"]),
         ("Final Results (Held-Out Test)", ["3-seed validation MAE: 10.1529 ± 0.3098 kWh", f"3-seed test MAE: {ts['MAE_mean']:.4f} ± {ts['MAE_std']:.4f} kWh", f"Ensemble test MAE: {ens['MAE']:.4f} kWh | RMSE: {ens['RMSE']:.4f} | R2: {ens['R2']:.4f}", "21.15% MAE improvement over Ridge; 24.21% over Seasonal Naive"]),
         ("Error Analysis (Worst 20 Windows)", ["Peak underprediction (14/20): actual spikes 110-157 kWh vs ~65 kWh pred", "Peak overprediction (3/20): idle/holiday ~4 kWh days predicted as workdays", "Rapid transitions (3/20): abrupt step changes", "Proposed fix: 168-hour weekly context + peak-transition oversampling"]),
-        ("Inference Pipeline & Live Demo", ["src/predict.py: raw 96 rows -> identical preprocessing -> 96-step forecast", f"CPU latency: {deploy['mean_inference_ms']:.2f} ms mean; Model size: 0.99 MB/seed", "Streamlit app (app/app.py): interactive upload, peak metric & test failure demo"]),
+        ("Inference Pipeline & Live Demo", ["src/predict.py: raw 96 rows -> identical preprocessing -> 96-step forecast", "Average three saved seed models, floor negative kWh at zero", "Clipped test MAE: 11.2200 kWh. App shows live prediction time and peak"]),
         ("Limitations & Team Ownership", ["Single plant & year (2018); decision-support only, not certified CBAM audit", "Wafaa (Tech Lead/EDA/Baselines), Mariam (Data), Donia (Architect)", "Menna (Experiments), Rodina (Evaluation & Deployment)"]),
     ]
     for title, bullets in slides:

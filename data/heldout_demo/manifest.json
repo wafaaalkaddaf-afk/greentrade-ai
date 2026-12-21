@@ -1,0 +1,20 @@
+{
+  "unseen": {
+    "site": "UN_9",
+    "window_index": 0,
+    "forecast_start": "2015-01-02 00:15:00",
+    "mae_kWh": 1.9700046994711908,
+    "yesterday_mae_kWh": 1.6200519800186157,
+    "total_forecast_kWh": 1294.2904293184642,
+    "total_actual_kWh": 1165.3250732421875
+  },
+  "failure": {
+    "site": "UN_3",
+    "window_index": 32,
+    "forecast_start": "2014-02-03 00:15:00",
+    "mae_kWh": 8.792824560854672,
+    "yesterday_mae_kWh": 1.0161458253860474,
+    "total_forecast_kWh": 1266.21316442647,
+    "total_actual_kWh": 423.95001220703125
+  }
+}

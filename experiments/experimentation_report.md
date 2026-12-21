@@ -32,8 +32,8 @@ in the currently available results.
 The Last Value baseline performed worst, with a negative R2.
 
 ## 5. Reproducibility and Logging
-- Experiment records are stored in experiment_log.csv.
-- Unified baseline results are stored in baseline_results.csv.
+- Experiment records are stored in experiment_log_reproduced.csv and the Phase 3/4 logs.
+- Unified baseline results are stored in baseline_results_reproduced.csv.
 - Evaluation metric definitions are documented in metrics_guide.md.
 - Shared experiment settings are documented in fixed_settings.md.
 - The random seed is fixed at 42.
@@ -47,16 +47,15 @@ must follow the fixed settings unless the team formally changes them.
 
 ## 7. Phase 4: Tuning and Ablations
 The Phase 4 plan is in `configs/phase4.yaml`, and its runner is
-`src/run_experiments.py`. It contains 15 reference/tuning/ablation runs:
-one reference, eight one-factor tuning alternatives, and six ablation
-variants across five ablation questions. The combined best settings are
+`src/run_experiments.py`. It contains 17 reference/tuning/ablation runs:
+one reference, eight one-factor tuning alternatives, and eight ablation
+variants across six ablation questions. The combined best settings are
 then trained once as `selected_validation` before the three final seeds
 (42, 43, 44). This extra validation run checks that the independently
 selected factor values work together.
 
 The runner loads only training and validation arrays during tuning and
-selection. Test arrays are loaded only inside each final-seed run after
-the configuration has been selected. Selection is based on validation MAE.
+selection. The training runner now never loads the held-out test arrays; src.evaluate evaluates the frozen models separately. Selection is based on validation MAE.
 The final three-seed results should be reported as mean ± standard
 deviation.
 
@@ -105,3 +104,6 @@ Final validation results across three random seeds:
 | R² | 0.6892 ± 0.0045 |
 
 The final configuration was evaluated using three random seeds (42, 43, and 44). The validation results above were used strictly for model selection; final held-out test evaluation and 20-window worst-case error analysis are complete and recorded in `experiments/test_results.json` and `experiments/test_worst_20.csv`.
+
+
+**Selection qualification:** the historically frozen combined configuration achieved validation MAE 9.8975; the best single tuning trial achieved 9.2886 using 128 units and lr=0.001. Existing final models remain frozen; a fresh experiment chooses the best observed validation candidate. The Gaussian noise ablations at 0.02 and 0.05 yielded MAE 10.4902 / 10.3523, neither improved on the reference 10.3120.

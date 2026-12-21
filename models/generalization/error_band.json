@@ -1,0 +1,17 @@
+{
+  "method": "90th percentile of absolute error divided by history-only scale on six validation sites",
+  "quantile": 0.9,
+  "normalized_absolute_error": 1.1486127488319104,
+  "validation_points": 212448,
+  "unseen_test_coverage_per_site": {
+    "UN_14": 0.8967592592592593,
+    "UN_2": 0.8126157407407407,
+    "UN_26": 0.9438625346260388,
+    "UN_3": 0.9074363425925925,
+    "UN_5": 0.8783707376478775,
+    "UN_9": 0.8599504662004662
+  },
+  "unseen_test_macro_coverage": 0.8831658468444958,
+  "caveat": "Validation was also used for model selection. The band is an empirical diagnostic, not a calibrated probability or guaranteed coverage. Only evaluated at 15-minute cadence.",
+  "artifact_sha256": "253ccf3d0eceb7f5b898d38c455b00e96ba6c63684a00393f2be1abdcfc5907e"
+}

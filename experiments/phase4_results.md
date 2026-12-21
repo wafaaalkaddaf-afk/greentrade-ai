@@ -83,6 +83,11 @@
 | abl_augmentation_noise_0.02 | 25696 | 17 | 12.421 | 10.490 | 17.254 | 0.6847 |
 | abl_augmentation_noise_0.05 | 25696 | 17 | 12.543 | 10.352 | 17.010 | 0.6936 |
 
+## Selection protocol
+
+Best observed validation candidate: tune_units_128 (9.2886 kWh).
+Existing final seeds retain their historically frozen settings; they are not reselected after test evaluation.
+
 ## Final configuration
 
 `{'model': 'lstm', 'units': '128', 'dropout': '0.2', 'activation': 'tanh', 'learning_rate': '0.003', 'batch_size': '64', 'optimizer': 'adam', 'clipnorm': '1.0', 'shuffle': 'False', 'calendar_features': 'True', 'noise': '0.0'}`

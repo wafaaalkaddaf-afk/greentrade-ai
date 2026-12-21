@@ -1,0 +1,13 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "scope": "single 96-step prediction including feature engineering, excluding CSV/UI; interleaved 200 calls per mode; warm cache",
+  "artifact_bytes": 74194,
+  "uncached_median_ms": 1.0335105000081057,
+  "cached_median_ms": 0.2988850000065213,
+  "uncached_p95_ms": 1.2573686500473968,
+  "cached_p95_ms": 0.3905640000141374,
+  "speedup": 3.4578868126053695,
+  "exact_prediction_match": true
+}
