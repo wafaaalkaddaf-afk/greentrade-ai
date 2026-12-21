@@ -16,8 +16,10 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+root_path = str(ROOT)
+if root_path in sys.path:
+    sys.path.remove(root_path)
+sys.path.insert(0, root_path)
 
 
 import matplotlib
