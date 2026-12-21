@@ -75,9 +75,17 @@
 | reference | 25696 | 22 | 12.169 | 10.312 | 17.003 | 0.6938 |
 | selected_validation | 84064 | 9 | 12.085 | 9.898 | 16.854 | 0.6992 |
 
+## abl_augmentation_noise
+
+| Run | Params | Best epoch | Train MAE | Val MAE | Val RMSE | Val R2 |
+|---|---:|---:|---:|---:|---:|---:|
+| reference | 25696 | 22 | 12.169 | 10.312 | 17.003 | 0.6938 |
+| abl_augmentation_noise_0.02 | 25696 | 17 | 12.421 | 10.490 | 17.254 | 0.6847 |
+| abl_augmentation_noise_0.05 | 25696 | 17 | 12.543 | 10.352 | 17.010 | 0.6936 |
+
 ## Final configuration
 
-`{'model': 'lstm', 'units': '128', 'dropout': '0.2', 'activation': 'tanh', 'learning_rate': '0.003', 'batch_size': '64', 'optimizer': 'adam', 'clipnorm': '1.0', 'shuffle': 'False', 'calendar_features': 'True'}`
+`{'model': 'lstm', 'units': '128', 'dropout': '0.2', 'activation': 'tanh', 'learning_rate': '0.003', 'batch_size': '64', 'optimizer': 'adam', 'clipnorm': '1.0', 'shuffle': 'False', 'calendar_features': 'True', 'noise': '0.0'}`
 
 Seeds: 42, 43, 44
 
