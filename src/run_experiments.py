@@ -30,7 +30,7 @@ SUMMARY_PATH = ROOT / "experiments" / "phase4_results.md"
 N_HISTORY = 6  # the first 6 channels are measurements, the last 5 are calendar features
 
 SETTINGS = ["model", "units", "dropout", "activation", "learning_rate", "batch_size",
-            "optimizer", "clipnorm", "shuffle", "calendar_features", "seed"]
+            "optimizer", "clipnorm", "shuffle", "calendar_features", "noise", "seed"]
 FIELDS = ["run_id", "date", "author", "study"] + SETTINGS + [
     "parameters", "epochs_trained", "best_epoch", "training_time_seconds",
     "train_mae_kwh", "train_rmse_kwh", "val_mae_kwh", "val_rmse_kwh", "val_r2"]
@@ -119,6 +119,12 @@ def train_one(run_id, study, settings, plan, author, data):
     if not settings["calendar_features"]:
         X_train, X_val = X_train[..., :N_HISTORY], X_val[..., :N_HISTORY]
 
+    # Augmentation: Gaussian noise on the training windows only, never on validation.
+    noise = float(settings.get("noise", 0.0))
+    if noise > 0:
+        rng = np.random.default_rng(settings["seed"])
+        X_train = X_train + rng.normal(0.0, noise, X_train.shape).astype(X_train.dtype)
+
     tf.keras.backend.clear_session()
     tf.keras.utils.set_random_seed(settings["seed"])
     model = build_neural_model(
@@ -154,7 +160,7 @@ def train_one(run_id, study, settings, plan, author, data):
 
     return {
         "run_id": run_id, "date": dt.date.today().isoformat(), "author": author, "study": study,
-        **{k: settings[k] for k in SETTINGS},
+        **{k: settings.get(k, 0.0) for k in SETTINGS},
         "parameters": model.count_params(), "epochs_trained": len(history["loss"]),
         "best_epoch": int(np.argmin(history["val_loss"])) + 1,
         "training_time_seconds": round(elapsed, 1),
