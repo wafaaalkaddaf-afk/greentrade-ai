@@ -85,7 +85,7 @@ def main() -> None:
 
     baselines_cfg = cfg["baselines"]
     models = [
-        SeasonalNaive(),
+        SeasonalNaive(cfg["window"]["output_len"]),
         LastValue(cfg["window"]["output_len"]),
         RidgeBaseline(
             baselines_cfg["ridge_alpha"],

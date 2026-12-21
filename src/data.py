@@ -76,6 +76,7 @@ def load_and_validate(csv_path: str | Path, expected_rows: int | None = 35040) -
     bad_intervals = int((intervals != pd.Timedelta(minutes=15)).sum())
     if bad_intervals:
         raise ValueError(f"Found {bad_intervals} irregular/non-15-minute intervals. Investigate before windowing.")
+    frame.attrs["timestamps_adjusted"] = True
     return frame
 
 
@@ -84,7 +85,7 @@ def engineer_features(frame: pd.DataFrame) -> pd.DataFrame:
     out = frame.copy()
     seconds = out[TIMESTAMP].dt.hour * 3600 + out[TIMESTAMP].dt.minute * 60 + out[TIMESTAMP].dt.second
     hour_angle = 2 * np.pi * seconds / 86400.0
-    dow = out[TIMESTAMP].dt.dayofweek
+    dow = out[TIMESTAMP].dt.day_of_week
     dow_angle = 2 * np.pi * dow / 7.0
     out["hour_sin"] = np.sin(hour_angle)
     out["hour_cos"] = np.cos(hour_angle)

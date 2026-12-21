@@ -51,5 +51,21 @@ def verify_models():
     print("\nAll three neural models passed!")
 
 
+def test_relu_lstm_is_finite():
+    model = build_neural_model(
+        "lstm",
+        input_shape=(96, 11),
+        horizon=96,
+        activation="relu",
+        seed=42,
+    )
+    predictions = model(
+        np.zeros((2, 96, 11), dtype=np.float32),
+        training=False,
+    )
+    assert tuple(predictions.shape) == (2, 96)
+    assert np.isfinite(predictions.numpy()).all()
+
+
 if __name__ == "__main__":
     verify_models()

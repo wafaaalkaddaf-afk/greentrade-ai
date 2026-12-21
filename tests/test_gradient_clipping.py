@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 
 import numpy as np
-import tensorflow as tf
+import pytest
+
+tf = pytest.importorskip("tensorflow")
 
 
 def test_gradient_clipping():

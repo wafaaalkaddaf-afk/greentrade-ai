@@ -1,0 +1,330 @@
+{
+  "baselines_and_final": [
+    {
+      "model": "Seasonal naive (tomorrow = today)",
+      "MAE": 14.80536937713623,
+      "RMSE": 27.176273345947266,
+      "R2": 0.25024139881134033
+    },
+    {
+      "model": "Last value",
+      "MAE": 21.381736755371094,
+      "RMSE": 37.65381622314453,
+      "R2": -0.439327597618103
+    },
+    {
+      "model": "Ridge regression",
+      "MAE": 14.231133460998535,
+      "RMSE": 19.785154342651367,
+      "R2": 0.6026067137718201
+    },
+    {
+      "model": "Final LSTM seed 42",
+      "MAE": 11.851995468139648,
+      "RMSE": 18.883007049560547,
+      "R2": 0.6380205154418945
+    },
+    {
+      "model": "Final LSTM seed 43",
+      "MAE": 11.161845207214355,
+      "RMSE": 17.80147933959961,
+      "R2": 0.6782979369163513
+    },
+    {
+      "model": "Final LSTM seed 44",
+      "MAE": 11.210190773010254,
+      "RMSE": 18.181392669677734,
+      "R2": 0.6644201278686523
+    },
+    {
+      "model": "Final LSTM ensemble (3 seeds)",
+      "MAE": 11.220733642578125,
+      "RMSE": 18.109739303588867,
+      "R2": 0.6670598983764648
+    }
+  ],
+  "seed_metrics": [
+    {
+      "MAE": 11.851995468139648,
+      "RMSE": 18.883007049560547,
+      "R2": 0.6380205154418945
+    },
+    {
+      "MAE": 11.161845207214355,
+      "RMSE": 17.80147933959961,
+      "R2": 0.6782979369163513
+    },
+    {
+      "MAE": 11.210190773010254,
+      "RMSE": 18.181392669677734,
+      "R2": 0.6644201278686523
+    }
+  ],
+  "worst_20_windows": [
+    {
+      "rank": 1,
+      "window_index": 47,
+      "MAE_kWh": 27.67655372619629,
+      "RMSE_kWh": 36.272247314453125,
+      "actual_mean_kWh": 3.6347930431365967,
+      "predicted_mean_kWh": 31.22223472595215,
+      "actual_peak_kWh": 5.040000915527344,
+      "predicted_peak_kWh": 65.97494506835938,
+      "failure_category": "Peak overprediction"
+    },
+    {
+      "rank": 2,
+      "window_index": 9,
+      "MAE_kWh": 23.338769912719727,
+      "RMSE_kWh": 38.33909225463867,
+      "actual_mean_kWh": 35.37406539916992,
+      "predicted_mean_kWh": 16.92560577392578,
+      "actual_peak_kWh": 133.41998291015625,
+      "predicted_peak_kWh": 43.910682678222656,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 3,
+      "window_index": 19,
+      "MAE_kWh": 22.244781494140625,
+      "RMSE_kWh": 30.32180404663086,
+      "actual_mean_kWh": 49.12906265258789,
+      "predicted_mean_kWh": 31.50739097595215,
+      "actual_peak_kWh": 151.6699981689453,
+      "predicted_peak_kWh": 65.67771911621094,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 4,
+      "window_index": 5,
+      "MAE_kWh": 21.409589767456055,
+      "RMSE_kWh": 28.079389572143555,
+      "actual_mean_kWh": 50.46968460083008,
+      "predicted_mean_kWh": 30.56614112854004,
+      "actual_peak_kWh": 130.45999145507812,
+      "predicted_peak_kWh": 65.4588851928711,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 5,
+      "window_index": 13,
+      "MAE_kWh": 19.625598907470703,
+      "RMSE_kWh": 30.449403762817383,
+      "actual_mean_kWh": 44.82541275024414,
+      "predicted_mean_kWh": 30.812101364135742,
+      "actual_peak_kWh": 127.39999389648438,
+      "predicted_peak_kWh": 66.93049621582031,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 6,
+      "window_index": 41,
+      "MAE_kWh": 19.523481369018555,
+      "RMSE_kWh": 29.892723083496094,
+      "actual_mean_kWh": 35.9921875,
+      "predicted_mean_kWh": 30.934173583984375,
+      "actual_peak_kWh": 149.17999267578125,
+      "predicted_peak_kWh": 66.55690002441406,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 7,
+      "window_index": 36,
+      "MAE_kWh": 18.837995529174805,
+      "RMSE_kWh": 28.531126022338867,
+      "actual_mean_kWh": 42.870418548583984,
+      "predicted_mean_kWh": 31.346521377563477,
+      "actual_peak_kWh": 134.5,
+      "predicted_peak_kWh": 70.43936157226562,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 8,
+      "window_index": 14,
+      "MAE_kWh": 18.06050682067871,
+      "RMSE_kWh": 27.482585906982422,
+      "actual_mean_kWh": 44.54437255859375,
+      "predicted_mean_kWh": 31.114999771118164,
+      "actual_peak_kWh": 157.17999267578125,
+      "predicted_peak_kWh": 69.10079193115234,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 9,
+      "window_index": 40,
+      "MAE_kWh": 15.609448432922363,
+      "RMSE_kWh": 23.224529266357422,
+      "actual_mean_kWh": 32.06937789916992,
+      "predicted_mean_kWh": 31.26214027404785,
+      "actual_peak_kWh": 127.58000183105469,
+      "predicted_peak_kWh": 65.7711410522461,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 10,
+      "window_index": 38,
+      "MAE_kWh": 14.859965324401855,
+      "RMSE_kWh": 22.72976303100586,
+      "actual_mean_kWh": 21.062082290649414,
+      "predicted_mean_kWh": 11.445586204528809,
+      "actual_peak_kWh": 72.17999267578125,
+      "predicted_peak_kWh": 20.483264923095703,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 11,
+      "window_index": 4,
+      "MAE_kWh": 14.354217529296875,
+      "RMSE_kWh": 24.429489135742188,
+      "actual_mean_kWh": 39.76374816894531,
+      "predicted_mean_kWh": 31.5434513092041,
+      "actual_peak_kWh": 123.72999572753906,
+      "predicted_peak_kWh": 66.50271606445312,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 12,
+      "window_index": 6,
+      "MAE_kWh": 14.30758285522461,
+      "RMSE_kWh": 22.682138442993164,
+      "actual_mean_kWh": 32.70427322387695,
+      "predicted_mean_kWh": 30.08721351623535,
+      "actual_peak_kWh": 123.76998901367188,
+      "predicted_peak_kWh": 66.96903228759766,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 13,
+      "window_index": 20,
+      "MAE_kWh": 14.09255313873291,
+      "RMSE_kWh": 18.512229919433594,
+      "actual_mean_kWh": 35.120418548583984,
+      "predicted_mean_kWh": 34.40565872192383,
+      "actual_peak_kWh": 111.77999877929688,
+      "predicted_peak_kWh": 61.21651077270508,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 14,
+      "window_index": 16,
+      "MAE_kWh": 13.9188871383667,
+      "RMSE_kWh": 19.242033004760742,
+      "actual_mean_kWh": 3.6369800567626953,
+      "predicted_mean_kWh": 17.40876007080078,
+      "actual_peak_kWh": 5.900001525878906,
+      "predicted_peak_kWh": 42.87293243408203,
+      "failure_category": "Peak overprediction"
+    },
+    {
+      "rank": 15,
+      "window_index": 7,
+      "MAE_kWh": 13.583606719970703,
+      "RMSE_kWh": 22.770227432250977,
+      "actual_mean_kWh": 38.32437515258789,
+      "predicted_mean_kWh": 30.727384567260742,
+      "actual_peak_kWh": 125.70999145507812,
+      "predicted_peak_kWh": 68.53970336914062,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 16,
+      "window_index": 50,
+      "MAE_kWh": 12.821880340576172,
+      "RMSE_kWh": 18.961462020874023,
+      "actual_mean_kWh": 19.09364891052246,
+      "predicted_mean_kWh": 30.83805274963379,
+      "actual_peak_kWh": 66.81999206542969,
+      "predicted_peak_kWh": 69.61215209960938,
+      "failure_category": "Rapid load transition"
+    },
+    {
+      "rank": 17,
+      "window_index": 37,
+      "MAE_kWh": 12.658665657043457,
+      "RMSE_kWh": 17.19413185119629,
+      "actual_mean_kWh": 3.673750638961792,
+      "predicted_mean_kWh": 16.14592170715332,
+      "actual_peak_kWh": 5.3600006103515625,
+      "predicted_peak_kWh": 37.66755294799805,
+      "failure_category": "Peak overprediction"
+    },
+    {
+      "rank": 18,
+      "window_index": 46,
+      "MAE_kWh": 12.297653198242188,
+      "RMSE_kWh": 17.78476333618164,
+      "actual_mean_kWh": 20.202293395996094,
+      "predicted_mean_kWh": 31.876253128051758,
+      "actual_peak_kWh": 69.55000305175781,
+      "predicted_peak_kWh": 67.1854248046875,
+      "failure_category": "Rapid load transition"
+    },
+    {
+      "rank": 19,
+      "window_index": 15,
+      "MAE_kWh": 12.066271781921387,
+      "RMSE_kWh": 16.93813705444336,
+      "actual_mean_kWh": 38.42832946777344,
+      "predicted_mean_kWh": 31.156770706176758,
+      "actual_peak_kWh": 110.47999572753906,
+      "predicted_peak_kWh": 69.93470764160156,
+      "failure_category": "Peak underprediction"
+    },
+    {
+      "rank": 20,
+      "window_index": 48,
+      "MAE_kWh": 11.134048461914062,
+      "RMSE_kWh": 16.081100463867188,
+      "actual_mean_kWh": 20.90854263305664,
+      "predicted_mean_kWh": 30.953933715820312,
+      "actual_peak_kWh": 78.22999572753906,
+      "predicted_peak_kWh": 67.18218994140625,
+      "failure_category": "Rapid load transition"
+    }
+  ],
+  "test_summary": {
+    "seed_count": 3,
+    "seed_metrics": [
+      {
+        "MAE": 11.851995468139648,
+        "RMSE": 18.883007049560547,
+        "R2": 0.6380205154418945
+      },
+      {
+        "MAE": 11.161845207214355,
+        "RMSE": 17.80147933959961,
+        "R2": 0.6782979369163513
+      },
+      {
+        "MAE": 11.210190773010254,
+        "RMSE": 18.181392669677734,
+        "R2": 0.6644201278686523
+      }
+    ],
+    "MAE_mean": 11.408010482788086,
+    "MAE_std": 0.38526137082018974,
+    "RMSE_mean": 18.288626352945965,
+    "RMSE_std": 0.5486800925619506,
+    "R2_mean": 0.6602461934089661,
+    "R2_std": 0.020460546591258885
+  },
+  "model_manifest": [
+    {
+      "seed": 42,
+      "path": "models/final_seed42.keras",
+      "size_bytes": 1035267
+    },
+    {
+      "seed": 43,
+      "path": "models/final_seed43.keras",
+      "size_bytes": 1035267
+    },
+    {
+      "seed": 44,
+      "path": "models/final_seed44.keras",
+      "size_bytes": 1035267
+    }
+  ],
+  "evaluation_protocol": "Held-out test set; 53 non-overlapping 96-step windows; metrics in original kWh.",
+  "proposed_error_fix": "Add a 168-hour or multi-scale seasonal context path and explicitly train/test on unusual peak transitions."
+}
